@@ -2,7 +2,6 @@ import {
   AssetManager,
   DistanceGrabbable,
   RayInteractable,
-  UIKitMLAsset,
   VisibilityState,
   World,
 } from '@iwsdk/core';
@@ -26,7 +25,6 @@ import { CharacterTarget } from './character-component.js';
 import { CharacterSystem } from './character-system.js';
 import {
   addAnimationClips,
-  getAnimationState,
   initialiseCharacterAnimations,
   nextClip,
   playClip,
@@ -40,9 +38,8 @@ const sceneContainer = $('scene-container');
 const toast = $('toast');
 
 let world;
-let characterEntity;
 let characterRoot;
-let defaultCharacterPosition = [0, 0, -2.55];
+const defaultCharacterPosition = [0, 0, -2.55];
 let toastTimer;
 
 function notify(message) {
@@ -85,7 +82,6 @@ function updateAnimationControls(state) {
   nextButton.disabled = !hasClips;
   playButton.textContent = state.playing ? 'Pause' : 'Play';
   $('speed-value').textContent = `${state.speed.toFixed(2)}×`;
-  $('device-status').textContent = 'DESKTOP PREVIEW · QUEST 2 READY';
 }
 
 function createStudioEnvironment() {
@@ -100,8 +96,11 @@ function createStudioEnvironment() {
 
   const grid = new GridHelper(16, 32, 0x46566b, 0x263342);
   grid.position.y = 0.001;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.28;
+  const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
+  for (const material of gridMaterials) {
+    material.transparent = true;
+    material.opacity = 0.28;
+  }
   world.scene.add(grid);
 
   const platform = new Mesh(
@@ -140,14 +139,19 @@ function fitCharacterToHumanScale(model) {
     throw new Error('The GLB has no usable vertical model bounds.');
   }
 
-  // Treat the character as a standing human, approximately 1.72 metres tall.
+  // Put scale and alignment on a wrapper so animation tracks on the GLB root
+  // cannot overwrite the placement transform.
   const scale = 1.72 / size.y;
-  model.scale.setScalar(scale);
-  model.position.set(
+  const placement = new Group();
+  placement.name = 'Character scale and alignment';
+  placement.scale.setScalar(scale);
+  placement.position.set(
     -center.x * scale,
     -bounds.min.y * scale,
     -center.z * scale,
   );
+  placement.add(model);
+  return placement;
 }
 
 function bindCharacterControls(panel) {
@@ -178,6 +182,62 @@ function resetCharacterPosition() {
   if (!characterRoot) return;
   characterRoot.position.set(...defaultCharacterPosition);
   characterRoot.rotation.set(0, 0, 0);
+}
+
+function setupDesktopOrbit() {
+  const canvas = world.renderer.domElement;
+  const target = new Vector3(0, 0.92, defaultCharacterPosition[2]);
+  let yaw = 0;
+  let pitch = 0.14;
+  let distance = 3.15;
+  let pointerId = null;
+  let lastX = 0;
+  let lastY = 0;
+
+  const updateCamera = () => {
+    const horizontal = Math.cos(pitch) * distance;
+    world.camera.position.set(
+      target.x + Math.sin(yaw) * horizontal,
+      target.y + Math.sin(pitch) * distance,
+      target.z + Math.cos(yaw) * horizontal,
+    );
+    world.camera.lookAt(target);
+  };
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (document.body.classList.contains('immersive')) return;
+    if (event.button !== 0) return;
+    pointerId = event.pointerId;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    canvas.setPointerCapture(pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (event) => {
+    if (pointerId !== event.pointerId) return;
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    yaw -= dx * 0.006;
+    pitch = Math.max(-0.12, Math.min(0.78, pitch + dy * 0.004));
+    updateCamera();
+  });
+
+  const endDrag = (event) => {
+    if (pointerId !== event.pointerId) return;
+    pointerId = null;
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  canvas.addEventListener('wheel', (event) => {
+    if (document.body.classList.contains('immersive')) return;
+    distance = Math.max(2.0, Math.min(7.0, distance + event.deltaY * 0.003));
+    updateCamera();
+  }, { passive: true });
+
+  updateCamera();
 }
 
 function bindDesktopControls() {
@@ -212,7 +272,7 @@ function bindDesktopControls() {
         (gltf) => {
           const added = addAnimationClips(gltf.animations, file.name);
           if (added > 0) {
-            notify(`Imported ${added} animation clip(s). Check that the source rig matches this character.`);
+            notify(`Imported ${added} animation clip(s). The source rig must match this character's bone names.`);
           } else {
             notify('This GLB contains no animation clips.');
           }
@@ -261,14 +321,13 @@ async function start() {
     const gltf = AssetManager.getGLTF('jailer');
     if (!gltf?.scene) throw new Error('Jailer-Rigged.glb did not load.');
 
-    fitCharacterToHumanScale(gltf.scene);
-
+    const modelPlacement = fitCharacterToHumanScale(gltf.scene);
     characterRoot = new Group();
     characterRoot.name = 'Jailer character root';
-    characterRoot.add(gltf.scene);
+    characterRoot.add(modelPlacement);
     characterRoot.position.set(...defaultCharacterPosition);
 
-    characterEntity = world
+    world
       .createTransformEntity(characterRoot)
       .addComponent(CharacterTarget)
       .addComponent(RayInteractable)
@@ -282,6 +341,7 @@ async function start() {
     if (panel) bindCharacterControls(panel);
 
     bindDesktopControls();
+    setupDesktopOrbit();
     await detectXRSupport();
 
     const clipCount = gltf.animations?.length || 0;
