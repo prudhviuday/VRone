@@ -18,17 +18,13 @@
       "near": 0.01,
       "far": 100,
       "camera": {
-        "position": [0, 1.6, 0],
-        "lookAt": [0, 1.05, -2.55]
+        "position": [0, 1.6, 0]
       }
     },
     "features": {
       "grabbing": true,
       "locomotion": false,
-      "spatialUI": {
-        "kit": "horizon",
-        "preferredColorScheme": "dark"
-      }
+      "spatialUI": true
     }
   },
   "dev": {
