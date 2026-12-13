@@ -37,7 +37,7 @@
   }
 </style>
 <Panel class="panel-root">
-  <div class="panel-content">
+  <div id="studio-panel-copy" class="panel-content">
     <div class="eyebrow">VRONE · CHARACTER STUDIO</div>
     <div class="heading">Jailer</div>
     <div class="description">Select a control to play, change or reset the character animation.</div>
