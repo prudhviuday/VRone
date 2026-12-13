@@ -47,9 +47,15 @@
   <div id="warehouse-panel-copy" class="panel-content" style="display: none">
     <div class="eyebrow">VRONE</div>
     <div class="heading">Warehouse</div>
-    <div class="description">Return to the desktop view.</div>
+    <span id="warehouse-health" class="description">Jailer health 100%</span>
+    <div style="width: 100%; height: 10px; background-color: #514252; border-radius: 5px">
+      <div id="warehouse-health-fill" style="width: 100%; height: 10px; background-color: #65d894; border-radius: 5px"></div>
+    </div>
+    <span id="warehouse-stats" class="description">Score 0 / Best 0</span>
   </div>
   <Button id="xr-button" class="button">Enter VR</Button>
+  <Button id="warehouse-restart" class="button" style="display: none">Restart game</Button>
+  <Button id="warehouse-sound" class="button" style="display: none">Test sound</Button>
   <Button id="exit-button" class="button" style="display: none">Exit VR</Button>
   <Button id="play-button" class="button">Play / Pause</Button>
   <Button id="next-button" class="button">Next animation</Button>

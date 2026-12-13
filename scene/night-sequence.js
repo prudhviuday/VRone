@@ -1,7 +1,7 @@
 import { createSystem } from '@iwsdk/core';
 import {
-  CatmullRomCurve3, Group, Mesh, MeshBasicMaterial,
-  PointLight, SphereGeometry, SpotLight, Vector3,
+  CatmullRomCurve3, Group, Mesh, MeshBasicMaterial, PlaneGeometry,
+  PointLight, Raycaster, SphereGeometry, SpotLight, Vector2, Vector3,
 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createRehearsalClips } from '../src/rehearsal.js';
@@ -19,6 +19,7 @@ import { createSceneAudio } from './scene-audio.js';
 import { clipPlayer } from './clip-performer.js';
 import { borrowWalk } from './shared-walk.js';
 import { createViewerInteraction, propKick } from './viewer-interaction.js';
+import { createWarehouseSurvival } from './warehouse-survival.js';
 import { createStorySubtitles, frameDialogue, openingDuration } from './warehouse-story.js';
 
 export function installNightScene(world, heroModel, studioObjects, heroRoot, spatialPanel) {
@@ -47,6 +48,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     const fallback = createRehearsalClips(hero.object, performance)[0];
     heroMotion?.dispose();
     heroMotion = clipPlayer(hero, heroSource, fallback);
+    hero.motion = heroMotion;
   }
 
   prepareHero();
@@ -91,6 +93,11 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   const library = document.getElementById('cast-animation');
   const subtitles = createStorySubtitles(world, root, document.getElementById('story-subtitles'));
   const selections = new Map();
+  const hud = document.getElementById('survival-hud');
+  const healthBar = document.getElementById('survival-health');
+  const gameStatus = document.getElementById('survival-status');
+  let previousHud = '';
+  let storyMode = false;
   let audition;
   let auditionTime = 0;
   const cameraPosition = new Vector3();
@@ -104,12 +111,85 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   let loadingScene = false;
   let elapsed = 0;
   const storyEnd = fightDuration + openingDuration;
-  const viewerInteraction = createViewerInteraction(world, root, actors, () => active && !audition && !loadingScene && elapsed < storyEnd,
+  const viewerInteraction = createViewerInteraction(world, root, actors, () => active && !audition && !loadingScene && (storyMode ? elapsed < storyEnd : survival.playing),
     (hit, down) => audio.playerShot(hit, down));
+  let storage;
+  try { storage = window.localStorage; } catch { /* play remains available without storage */ }
+  const survival = createWarehouseSurvival(actors, viewerInteraction, audio, storage);
+  const panelStats = spatialPanel?.getElementById?.('warehouse-stats');
+  const panelHealth = spatialPanel?.getElementById?.('warehouse-health');
+  const panelHealthFill = spatialPanel?.getElementById?.('warehouse-health-fill');
+  const desktopRay = new Raycaster();
+  const desktopPointer = new Vector2();
+  const chasePoint = new Vector3();
+  const healthTag = new Group();
+  const meterPlane = new PlaneGeometry(0.78, 0.075);
+  const meterTrack = new Mesh(meterPlane, new MeshBasicMaterial({color: 0x2b2430}));
+  const meterFill = new Mesh(meterPlane, new MeshBasicMaterial({color: 0x65d894}));
+  meterFill.position.z = 0.003;
+  healthTag.add(meterTrack, meterFill);
+  healthTag.visible = false;
+  root.add(healthTag);
+  const canvas = world.renderer.domElement;
+
+  canvas.addEventListener('click', event => {
+    if (!active || storyMode || audition || loadingScene || world.renderer.xr.isPresenting) return;
+    audio.enableForVR();
+    const box = canvas.getBoundingClientRect();
+    desktopPointer.set(2 * (event.clientX - box.left) / box.width - 1,
+      1 - 2 * (event.clientY - box.top) / box.height);
+    desktopRay.setFromCamera(desktopPointer, world.camera);
+    viewerInteraction.shootDesktop(desktopRay.ray);
+  });
+  world.renderer.xr.addEventListener('sessionstart', () => {
+    if (active) audio.enableForVR();
+    world.renderer.xr.getSession()?.addEventListener('visibilitychange', event => {
+      if (active && event.target.visibilityState === 'visible') audio.enableForVR();
+    });
+  });
+
+  function renderSurvival(delta) {
+    car.visible = assets.has('car');
+    car.position.set(-23, 0, -16);
+    car.rotation.y = 0;
+    prop.visible = trail.visible = false;
+    flash.intensity = 0;
+    subtitles(-1);
+    survival.update(delta, hero);
+    viewerInteraction.update(survival.time);
+    if (!world.renderer.xr.isPresenting) {
+      chasePoint.copy(hero.object.position).add(cameraPosition.set(0, 4.5, 7.4));
+      world.camera.position.lerp(chasePoint, 1 - Math.exp(-3 * delta));
+      world.camera.lookAt(cameraPosition.copy(hero.object.position).add(chasePoint.set(0, 0.95, 0)));
+    }
+    const {health, score, best, seconds, kills, wave, lives, restart} = survival.summary;
+    healthTag.visible = true;
+    healthTag.position.copy(hero.object.position);
+    healthTag.position.y += health ? 2.0 : 0.45;
+    const viewCamera = world.renderer.xr.isPresenting ? world.renderer.xr.getCamera() : world.camera;
+    viewCamera.getWorldQuaternion(healthTag.quaternion);
+    meterFill.visible = health > 0;
+    meterFill.scale.x = health / 100;
+    meterFill.position.x = -0.39 * (1 - health / 100);
+    const line = restart ? 'Jailer is down. New round in ' + restart + 's.'
+      : 'Wave ' + wave + ' · ' + lives + ' lives left · ' + seconds + 's · ' + kills + ' knockdowns';
+    const scoreLine = 'Score ' + score + ' / Best ' + best;
+    const key = [line, scoreLine, health].join('|');
+    if (key !== previousHud) {
+      previousHud = key;
+      healthBar.value = health;
+      gameStatus.textContent = line + ' · ' + scoreLine;
+      panelStats?.setProperties({text: scoreLine + ' | Wave ' + wave + (restart ? ' | Restart in ' + restart + 's' : '')});
+      panelHealth?.setProperties({text: 'Jailer health ' + health + '%'});
+      panelHealthFill?.setProperties({width: health + '%'});
+    }
+  }
+
   const updateExitPanel = createExitPanelDock(world, spatialPanel);
   const savedCamera = { position: world.camera.position.clone(), quaternion: world.camera.quaternion.clone() };
 
   function animate(storyTime) {
+    healthTag.visible = false;
     const insideOpening = storyTime < openingDuration;
     const time = Math.max(0, storyTime - openingDuration);
     const speaker = subtitles(storyTime);
@@ -212,7 +292,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
 
   function refreshLibrary() {
     selections.clear();
-    library.replaceChildren(new Option('Watch story', ''));
+    library.replaceChildren(new Option('Warehouse survival', ''), new Option('Watch story', 'story'));
     for (const [name, actor, motion] of [['Jailer', hero, heroMotion],
       ...[...actors].map(([role, item]) => ['Rowdy ' + role.at(-1), item, item.motion])]) {
       const category = document.createElement('optgroup');
@@ -229,6 +309,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
 
   function previewClip() {
     if (!audition) return;
+    healthTag.visible = false;
     const selected = audition.actor.object;
     hero.object.visible = hero.object === selected;
     for (const actor of actors.values()) actor.object.visible = actor.object === selected;
@@ -244,20 +325,24 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     }
   }
 
-  function replay() {
-    library.value = '';
+  function replay(watchStory = false) {
+    storyMode = watchStory;
+    library.value = watchStory ? 'story' : '';
+    hud.hidden = !active || watchStory;
     audition = undefined;
     elapsed = 0;
     audio.setActive(true);
     audio.reset();
-    viewerInteraction.reset();
-    animate(0);
+    survival.reset(hero);
+    if (storyMode) animate(0);
+    else if (!loadingScene) renderSurvival(0);
   }
 
   function mode(enabled) {
     active = enabled;
     audio.setActive(enabled);
     root.visible = enabled;
+    hud.hidden = !enabled;
     if (!enabled) { subtitles(-1); viewerInteraction.update(elapsed); }
     updateExitPanel(active);
     document.body.classList.toggle('night-scene', enabled);
@@ -311,14 +396,20 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     if (!active) audio.enableForVR();
     mode(!active);
   };
-  replayButton.onclick = () => {
+  function restartGame() {
+    if (!active || loadingScene) return;
     audio.enableForVR();
     replay();
-  };
+  }
+  replayButton.onclick = restartGame;
+  spatialPanel?.getElementById?.('warehouse-restart')?.addEventListener('click', restartGame);
+  spatialPanel?.getElementById?.('warehouse-sound')?.addEventListener('click', () => audio.testSound());
   library.onchange = () => {
+    if (library.value === 'story') return replay(true);
     audition = selections.get(library.value);
     if (!audition) return replay();
     auditionTime = 0;
+    hud.hidden = true;
     previewClip();
   };
 
@@ -414,13 +505,17 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
         previewClip();
         return;
       }
+      if (!storyMode) {
+        renderSurvival(frameDelta);
+        return;
+      }
       if (elapsed >= storyEnd) {
         viewerInteraction.update(elapsed);
         return;
       }
       elapsed = Math.min(storyEnd, elapsed + frameDelta);
       animate(elapsed);
-      if (elapsed >= storyEnd) audio.setActive(false);
+
     }
   }
   world.registerSystem(NightTimeline);

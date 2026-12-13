@@ -304,3 +304,56 @@ assert.equal(textureDimensions(1024, 512, 1536), null);
 assert.deepEqual(textureDimensions(4096, 2048, 1536), [1536, 768]);
 assert.deepEqual(textureDimensions(1024, 4096, 2048), [512, 2048]);
 console.log('Verified aspect-preserving texture caps and inactive animation clips.');
+
+const {
+  createWarehouseSurvival, heroSpeed, rowdySpeed, livesPerRowdy, respawnDelay, keepInWarehouse,
+} = await import('../scene/warehouse-survival.js');
+assert.equal(heroSpeed / rowdySpeed, 1.2);
+assert.equal(keepInWarehouse({x: 900, z: -900}).z, -22);
+const fighter = () => ({object: new Group(), motion: {game() {}, defeat() { return true; }}});
+const gameHero = fighter();
+const gameEnemy = fighter();
+const defeated = new Set();
+const gameInteraction = {
+  reset() { defeated.clear(); },
+  revive(actor) { defeated.delete(actor); },
+  isDown(actor) { return defeated.has(actor); },
+  react() {}, down() {}, hitActor() {},
+};
+const standings = new Map();
+const game = createWarehouseSurvival(new Map([['rowdy1', gameEnemy]]), gameInteraction, {meleeHit() {}}, {
+  getItem: key => standings.get(key),
+  setItem: (key, value) => standings.set(key, value),
+});
+game.reset(gameHero);
+assert.equal(game.summary.lives, livesPerRowdy);
+defeated.add(gameEnemy);
+game.update(0.1, gameHero);
+assert.equal(game.summary.lives, livesPerRowdy - 1);
+assert.equal(game.summary.kills, 1);
+assert.equal(game.summary.score, 100);
+game.update(respawnDelay - 0.1, gameHero);
+assert(defeated.has(gameEnemy));
+game.update(0.2, gameHero);
+assert(!defeated.has(gameEnemy));
+for (let hit = 0; hit < livesPerRowdy - 1; hit++) {
+  defeated.add(gameEnemy);
+  game.update(0.1, gameHero);
+  if (game.summary.lives > 0) game.update(respawnDelay + 0.1, gameHero);
+}
+assert.equal(game.summary.lives, 0);
+assert.equal(game.summary.kills, livesPerRowdy);
+game.update(4.1, gameHero);
+assert.equal(game.summary.wave, 2);
+assert.equal(game.summary.lives, livesPerRowdy);
+gameEnemy.object.position.copy(gameHero.object.position);
+game.update(1.1, gameHero);
+gameEnemy.object.position.copy(gameHero.object.position);
+game.update(0.3, gameHero);
+assert(game.summary.health < 100, 'A nearby rowdy attack damages the hero');
+const bestScore = game.summary.best;
+game.reset(gameHero);
+assert.equal(game.summary.health, 100);
+assert.equal(game.summary.score, 0);
+assert.equal(game.summary.best, bestScore);
+console.log('Verified five lives, respawn cooldown, waves, health, score and restart.');

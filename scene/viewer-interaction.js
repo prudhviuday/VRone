@@ -6,9 +6,9 @@ import { createArcadeShotEffect } from './arcade-shot-effect.js';
 
 export const hitsToDefeat = 12;
 
-export function registerArcadeHit(state, time) {
+export function registerArcadeHit(state, time, amount = 1) {
   if (state.hits >= hitsToDefeat) return false;
-  state.hits += 1;
+  state.hits = Math.min(hitsToDefeat, state.hits + amount);
   state.lastHit = time;
   if (state.hits === hitsToDefeat) state.downAt = time;
   return true;
@@ -66,39 +66,47 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
     return states.get(actor);
   }
 
-  function pick() {
+  function pick(ray = selectionRay) {
     let selection;
     let nearest = 22;
     for (const actor of actors.values()) {
       if (!actor.object.visible || stateFor(actor).hits >= hitsToDefeat) continue;
       center.copy(actor.object.position);
       center.y += 0.88;
-      const distance = cursor.subVectors(center, selectionRay.origin).dot(selectionRay.direction);
-      if (distance < 0 || distance >= nearest || selectionRay.distanceSqToPoint(center) > 0.48) continue;
+      const distance = cursor.subVectors(center, ray.origin).dot(ray.direction);
+      if (distance < 0 || distance >= nearest || ray.distanceSqToPoint(center) > 0.48) continue;
       nearest = distance;
       selection = actor;
     }
     return selection;
   }
 
-  function fire() {
+  function hitActor(actor, time, amount = 1) {
+    const state = stateFor(actor);
+    if (!registerArcadeHit(state, time, amount)) return false;
+    state.yaw = actor.object.rotation.y;
+    return state.hits === hitsToDefeat;
+  }
+
+  function fire(ray = selectionRay, desktop = false) {
     lastShotTime = currentTime;
-    const actor = pick();
-    tracking.placeProp(gunAnchor, 0);
-    pulseStart.copy(muzzle).applyQuaternion(gunAnchor.quaternion).add(gunAnchor.position);
+    const actor = pick(ray);
+    if (desktop) pulseStart.copy(ray.origin).addScaledVector(ray.direction, 0.55);
+    else {
+      tracking.placeProp(gunAnchor, 0);
+      pulseStart.copy(muzzle).applyQuaternion(gunAnchor.quaternion).add(gunAnchor.position);
+    }
     if (!actor) {
-      pulseEnd.copy(selectionRay.origin).addScaledVector(selectionRay.direction, 14);
+      pulseEnd.copy(ray.origin).addScaledVector(ray.direction, 14);
       shotEffect.fire(pulseStart, pulseEnd, currentTime);
       onShot(false, false);
       return;
     }
-    const state = stateFor(actor);
-    if (!registerArcadeHit(state, currentTime)) return;
-    state.yaw = actor.object.rotation.y;
+    const down = hitActor(actor, currentTime);
     hitPoint.copy(actor.object.position);
     hitPoint.y += 0.93;
     shotEffect.fire(pulseStart, hitPoint, currentTime);
-    onShot(true, state.hits === hitsToDefeat);
+    onShot(true, down);
     lastHitTime = currentTime;
   }
 
@@ -130,6 +138,11 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
   if (xr.isPresenting) attach();
 
   return {
+    hitActor,
+    revive(actor) { states.delete(actor); },
+    shootDesktop(ray) {
+      if (!xr.isPresenting && isPlaying() && trigger.event(performance.now() / 1000)) fire(ray, true);
+    },
     setProp(object) {
       model?.removeFromParent();
       model = object.clone(true);
@@ -172,8 +185,14 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
     update(time) {
       currentTime = time;
       gunAnchor.visible = targetMarker.visible = hitGroup.visible = false;
-      shotEffect.update(time, xr.isPresenting && root.visible);
-      if (!xr.isPresenting || !model || !root.visible) return;
+      shotEffect.update(time, root.visible);
+      if (!root.visible) return;
+      if (xr.isPresenting && model) updateController(time);
+      updateHitParticles(time);
+    },
+  };
+
+  function updateController(time) {
       if (xr.getSession() !== currentSession) attach();
       const frame = xr.getFrame();
       const space = xr.getReferenceSpace();
@@ -195,6 +214,9 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
         }
       }
       shotEffect.update(time, true);
+  }
+
+  function updateHitParticles(time) {
       const age = time - lastHitTime;
       if (age >= 0 && age < 0.42) {
         hitGroup.visible = true;
@@ -205,6 +227,5 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
           mesh.position.y -= age * age * 2.0;
         }
       }
-    },
-  };
+  }
 }

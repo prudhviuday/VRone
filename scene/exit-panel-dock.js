@@ -17,6 +17,9 @@ export function createExitPanelDock(world, panel) {
     compact = docked;
     for (const id of controls) panel.requireElementById?.(id)?.setProperties({display: compact ? 'none' : 'flex'});
     panel.requireElementById?.('warehouse-panel-copy')?.setProperties({display: compact ? 'flex' : 'none'});
+    for (const id of ['warehouse-restart', 'warehouse-sound']) {
+      panel.requireElementById?.(id)?.setProperties({display: compact ? 'flex' : 'none'});
+    }
     if (compact) {
       // Use a fixed point on the right of the warehouse entrance.
       panel.position.set(1.65, 1.34, -2.20);

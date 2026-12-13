@@ -2,6 +2,8 @@ import {
   CapsuleGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3,
 } from 'three';
 
+import { keepInWarehouse } from './warehouse-survival.js';
+
 const yawAxis = new Vector3(0, 1, 0);
 const snapRadians = Math.PI / 6;
 
@@ -49,6 +51,7 @@ export function createViewerAvatar(world) {
   const turnPivot = new Vector3();
   const turnRotation = new Quaternion();
   const headRotation = new Quaternion();
+  const boundary = new Vector3();
   const parentRotation = new Quaternion();
   let originalTransform = null;
   let turnLatched = false;
@@ -115,6 +118,18 @@ export function createViewerAvatar(world) {
 
     world.player.updateWorldMatrix(true, false);
     head.copy(trackedHead).applyMatrix4(world.player.matrixWorld);
+    boundary.copy(head);
+    keepInWarehouse(boundary);
+    if (head.x !== boundary.x || head.z !== boundary.z) {
+      movement.set(boundary.x - head.x, 0, boundary.z - head.z);
+      if (world.player.parent) {
+        world.player.parent.getWorldQuaternion(parentRotation).invert();
+        movement.applyQuaternion(parentRotation);
+      }
+      world.player.position.add(movement);
+      world.player.updateWorldMatrix(true, false);
+      head.copy(boundary);
+    }
     avatar.visible = true;
     body.position.copy(head).addScaledVector(front, -0.07);
     body.position.y = Math.max(0.39, head.y - 0.77);

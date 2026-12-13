@@ -38,6 +38,8 @@ export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) 
     select(/^Kick Breach$/i),
     select(/^Attack Ground Pound$/i),
   ];
+  const gameAttacks = actions.filter(({clip}) =>
+    /jab|punch|melee hook|kick|ground pound|elbow|uppercut/i.test(clip.name));
   const heroRest = idle ?? select(/defend|guard|stance/i);
   const rowdyGuard = select(/^Defend$/i) ?? idle;
   const fallback = fallbackClip ? {clip: fallbackClip} : null;
@@ -109,6 +111,20 @@ export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) 
       else if (time >= 3.5 + index * 0.4) apply(approach ?? borrowed ?? idle ?? combat,
         time - 3.5 - index * 0.4, 1, Boolean(approach || borrowed || idle));
       else apply(idle ?? combat, time, 1, idle !== undefined);
+      finishPose();
+    },
+    game(kind, time, index) {
+      beginPose();
+      const run = retreat ?? approach ?? borrowed;
+      const rest = idle ?? fallback ?? combat;
+      const attack = gameAttacks.length ? gameAttacks[index % gameAttacks.length] : combat;
+      if (kind === 'attack') {
+        const entry = attack ?? rest;
+        apply(entry, Math.min(1, time / 0.68) * (entry?.clip.duration ?? 0), 1, false);
+      } else {
+        const entry = kind === 'run' ? run ?? rest : rest;
+        apply(entry, entry === fallback ? 0 : time + index * 0.15, 1, entry !== fallback);
+      }
       finishPose();
     },
     defeat(time) {

@@ -53,7 +53,7 @@ export function createSceneAudio(button, base) {
   music.id = 'warehouse-music';
   music.preload = 'none';
   music.loop = true;
-  music.volume = 0.19;
+  music.volume = 0.65;
   button.after(music);
   let active = false;
   let musicBlocked = false;
@@ -93,6 +93,7 @@ export function createSceneAudio(button, base) {
       if (!context) {
         context = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)();
         output = context.createGain();
+        output.gain.value = +enabled;
         const limiter = context.createDynamicsCompressor();
         limiter.threshold.value = -12;
         limiter.ratio.value = 7;
@@ -100,7 +101,7 @@ export function createSceneAudio(button, base) {
         for (const name of ['shot', 'whoosh', 'rowdy-grunt', 'rowdy-fall', 'step', 'contact', 'pickup', 'finale']) clips.set(name, generate(context, name));
       }
       await context.resume();
-      if (context.state !== 'running') return;
+      if (context.state !== 'running') throw new Error('Browser audio is suspended');
       const load = async (name, file) => {
         const response = await fetch(base + file);
         if (!response.ok) throw new Error('Audio unavailable: ' + name);
@@ -111,7 +112,7 @@ export function createSceneAudio(button, base) {
         ...['rowdy-grunt', 'rowdy-fall'].map(name => load(name, name + '.mp3')),
         ...['shot', 'whoosh', 'contact', 'finale', 'sound-ready'].map(name => load(name, 'arcade/' + name + '.mp3')),
       ]);
-      await loading;
+      void loading;
     } catch (error) {
       if (music.paused) {
         musicBlocked = true;
@@ -146,7 +147,16 @@ export function createSceneAudio(button, base) {
     void setSound(next).then(() => { if (next) play('sound-ready', 0.4); });
   });
   return {
-    enableForVR() { if (!explicitlyMuted) void setSound(true); },
+    enableForVR() {
+      if (explicitlyMuted) return;
+      if (enabled && context?.state === 'running' && !musicBlocked) startMusic();
+      else void setSound(true);
+    },
+    testSound() {
+      explicitlyMuted = false;
+      void setSound(true).then(() => play('shot', 0.56));
+    },
+    meleeHit() { play('contact', 0.46); },
     setActive(next) {
       active = next;
       if (!active) music.pause();

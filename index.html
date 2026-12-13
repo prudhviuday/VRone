@@ -16,7 +16,7 @@
       <nav class="scene-actions" aria-label="Scene controls">
         <button id="night-toggle" class="button button-secondary" disabled>Loading scene…</button>
         <button id="night-sound" class="button button-secondary" aria-pressed="false" hidden>Enable sound</button>
-        <button id="night-replay" class="button button-secondary" hidden>Replay scene</button>
+        <button id="night-replay" class="button button-secondary" hidden>Restart game</button>
         <button id="enter-vr-button" class="button button-vr">Enter VR</button>
       </nav>
     </header>
@@ -58,6 +58,12 @@
     </aside>
 
     <div id="toast" role="status" aria-live="polite"></div>
+    <section class="survival-hud" id="survival-hud" aria-label="Warehouse survival" hidden>
+      <label for="survival-health">Jailer health</label>
+      <progress id="survival-health" max="100" value="100">100%</progress>
+      <p id="survival-status">Loading warehouse survival…</p>
+      <small>Click a rowdy to help Jailer.</small>
+    </section>
     <section class="night-media" aria-label="Night scene assets" style="position:fixed;left:1rem;bottom:1rem;z-index:10;color:#fff;background:#101728;padding:.65rem;border-radius:.4rem">
       <label hidden>Load scene GLBs <input id="night-assets" type="file" accept=".glb" multiple></label>
       <p id="night-status" role="status" hidden>Loading the scene GLBs…</p>
@@ -70,6 +76,11 @@
     <p id="story-subtitles" role="status" aria-live="polite" hidden></p>
     <style>
       #story-subtitles {position:fixed;z-index:11;bottom:max(28dvh,13rem);left:50%;transform:translateX(-50%);max-width:88vw;width:max-content;margin:0;background:#101827e8;color:#fff;padding:.7rem 1rem;border-radius:.45rem;font-size:clamp(.9rem,2vw,1.25rem);text-align:center;pointer-events:none}
+      .survival-hud {position:fixed;top:6.25rem;left:1rem;z-index:10;padding:.85rem 1rem;background:#101728;color:white;border-radius:.5rem}
+      .survival-hud label {display:block;font-weight:650}
+      .survival-hud progress {width:100%;accent-color:#65d894}
+      .survival-hud p {margin:.35rem 0;font-variant-numeric:tabular-nums}
+      body.immersive .survival-hud {display:none}
       .night-media {max-width:min(24rem,calc(100vw - 2rem))}
       #cast-animation {max-width:100%;background:#253043;color:#fff}
       .scene-actions {display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}
