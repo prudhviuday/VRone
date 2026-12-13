@@ -101,8 +101,10 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   let studioFog;
   let active = false;
   let requestedAssets = false;
+  let loadingScene = false;
   let elapsed = 0;
-  const viewerInteraction = createViewerInteraction(world, root, actors, () => active && !audition,
+  const storyEnd = fightDuration + openingDuration;
+  const viewerInteraction = createViewerInteraction(world, root, actors, () => active && !audition && !loadingScene && elapsed < storyEnd,
     (hit, down) => audio.playerShot(hit, down));
   const updateExitPanel = createExitPanelDock(world, spatialPanel);
   const savedCamera = { position: world.camera.position.clone(), quaternion: world.camera.quaternion.clone() };
@@ -271,20 +273,25 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
         world.camera.position.set(0.75, 2, 3.7);
         world.camera.lookAt(cameraPosition.set(0.8, 1.3, -9));
       }
-      replay();
       if (!requestedAssets) {
-        requestedAssets = true;
-        loadWarehouseModel(root).catch(error => {
+        requestedAssets = loadingScene = true;
+        replayButton.disabled = true;
+        const shell = loadWarehouseModel(root).catch(error => {
           console.warn('Warehouse model unavailable:', error);
           document.getElementById('warehouse-status').hidden = false;
         });
-        void loadBundledAssets();
-        loadPickupProfile(assetBase).then(profile => {
+        const motion = loadPickupProfile(assetBase).then(profile => {
           pickupProfile = profile;
           prepareHero();
           refreshLibrary();
         }).catch(error => console.warn('Using authored pickup timing:', error));
+        void Promise.allSettled([shell, loadBundledAssets(), motion]).then(() => {
+          loadingScene = false;
+          replayButton.disabled = false;
+          if (active) replay();
+        });
       }
+      replay();
     } else {
       stagedObjects.forEach((object, index) => { object.visible = studioVisibility[index]; });
       world.scene.background = studioSky;
@@ -365,7 +372,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
         (assets.size < 7 ? ' You can select any missing originals.' : '') +
         (errors.length ? ' ' + errors.join(' · ') : '');
       refreshLibrary();
-      if (active && files.length) replay();
+      if (active && files.length && !loadingScene) replay();
     } finally {
       picker.value = '';
       picker.disabled = false;
@@ -392,14 +399,18 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       updateViewerAvatar(frameDelta, active);
       updateExitPanel(active);
       if (!active) return;
+      if (loadingScene) return;
       if (audition) {
         auditionTime += frameDelta;
         previewClip();
         return;
       }
-      elapsed += frameDelta;
-      if (elapsed >= fightDuration + openingDuration) replay();
-      else animate(elapsed);
+      if (elapsed >= storyEnd) {
+        viewerInteraction.update(elapsed);
+        return;
+      }
+      elapsed = Math.min(storyEnd, elapsed + frameDelta);
+      animate(elapsed);
     }
   }
   world.registerSystem(NightTimeline);
