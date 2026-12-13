@@ -59,7 +59,6 @@ export function createControllerTracking(player) {
 }
 
 export function createTriggerGate() {
-  let wasPressed = false;
   let last = -Infinity;
   function take(time) {
     if (time - last < 0.12) return false;
@@ -69,11 +68,9 @@ export function createTriggerGate() {
   return {
     poll(button, time) {
       const isPressed = Boolean(button?.pressed || (button?.value ?? 0) > 0.55);
-      const fire = isPressed && !wasPressed && take(time);
-      wasPressed = isPressed;
-      return fire;
+      return isPressed && take(time);
     },
     event(time) { return take(time); },
-    reset() { wasPressed = false; last = -Infinity; },
+    reset() { last = -Infinity; },
   };
 }
