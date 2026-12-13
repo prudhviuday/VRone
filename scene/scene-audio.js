@@ -49,6 +49,14 @@ function generate(context, kind) {
 }
 
 export function createSceneAudio(button, base) {
+  const music = new Audio(base + 'arcade/music.mp3');
+  music.id = 'warehouse-music';
+  music.preload = 'none';
+  music.loop = true;
+  music.volume = 0.19;
+  button.after(music);
+  let active = false;
+  let musicBlocked = false;
   let context;
   let output;
   let loading;
@@ -57,12 +65,30 @@ export function createSceneAudio(button, base) {
   let previous = 0;
   const clips = new Map();
 
+  function startMusic() {
+    if (!active || !enabled || !music.paused) return;
+    musicBlocked = false;
+    void music.play().then(() => {
+      if (!active || !enabled) music.pause();
+      else button.textContent = 'Mute sound';
+    }).catch(error => {
+      if (!active || !enabled || error.name === 'AbortError') return;
+      musicBlocked = true;
+      button.textContent = 'Retry sound';
+      console.warn('Warehouse music:', error);
+    });
+  }
+
   async function setSound(next) {
     enabled = next;
     button.textContent = enabled ? 'Mute sound' : 'Enable sound';
     button.setAttribute('aria-pressed', String(enabled));
     if (output) output.gain.value = +enabled;
-    if (!enabled) return;
+    if (!enabled) {
+      music.pause();
+      return;
+    }
+    startMusic();
     try {
       if (!context) {
         context = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)();
@@ -75,20 +101,22 @@ export function createSceneAudio(button, base) {
       }
       await context.resume();
       if (context.state !== 'running') return;
-      const load = async (name, extension) => {
-        const response = await fetch(base + name + extension);
+      const load = async (name, file) => {
+        const response = await fetch(base + file);
         if (!response.ok) throw new Error('Audio unavailable: ' + name);
         clips.set(name, await context.decodeAudioData(await response.arrayBuffer()));
       };
       loading ??= Promise.allSettled([
-        ...['step', 'contact', 'pickup', 'finale'].map(name => load(name, '.ogg')),
-        ...['rowdy-grunt', 'rowdy-fall'].map(name => load(name, '.mp3')),
+        ...['step', 'pickup'].map(name => load(name, name + '.ogg')),
+        ...['rowdy-grunt', 'rowdy-fall'].map(name => load(name, name + '.mp3')),
+        ...['shot', 'whoosh', 'contact', 'finale', 'sound-ready'].map(name => load(name, 'arcade/' + name + '.mp3')),
       ]);
       await loading;
     } catch (error) {
-      enabled = false;
-      button.textContent = 'Sound unavailable';
-      button.setAttribute('aria-pressed', 'false');
+      if (music.paused) {
+        musicBlocked = true;
+        button.textContent = 'Retry sound';
+      }
       console.warn('Warehouse sound:', error);
     }
   }
@@ -113,12 +141,22 @@ export function createSceneAudio(button, base) {
   }
 
   button.addEventListener('click', () => {
-    explicitlyMuted = enabled;
-    void setSound(!enabled);
+    const next = !enabled || musicBlocked;
+    explicitlyMuted = !next;
+    void setSound(next).then(() => { if (next) play('sound-ready', 0.4); });
   });
   return {
     enableForVR() { if (!explicitlyMuted) void setSound(true); },
-    reset() { previous = 0; },
+    setActive(next) {
+      active = next;
+      if (!active) music.pause();
+      else startMusic();
+    },
+    reset() {
+      previous = 0;
+      music.currentTime = 0;
+      startMusic();
+    },
     playerShot(hit, down) {
       if (enabled && context && context.state !== 'running' && context.state !== 'closed') {
         void context.resume().catch(() => {});

@@ -248,6 +248,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     library.value = '';
     audition = undefined;
     elapsed = 0;
+    audio.setActive(true);
     audio.reset();
     viewerInteraction.reset();
     animate(0);
@@ -255,6 +256,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
 
   function mode(enabled) {
     active = enabled;
+    audio.setActive(enabled);
     root.visible = enabled;
     if (!enabled) { subtitles(-1); viewerInteraction.update(elapsed); }
     updateExitPanel(active);
@@ -418,6 +420,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       }
       elapsed = Math.min(storyEnd, elapsed + frameDelta);
       animate(elapsed);
+      if (elapsed >= storyEnd) audio.setActive(false);
     }
   }
   world.registerSystem(NightTimeline);
