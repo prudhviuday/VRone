@@ -107,16 +107,20 @@ const embedded = [
   makeClips('Kick Breach', 3), makeClips('Attack Ground Pound', 4),
 ];
 for (const fallback of [null, makeClips('Authored stance', 0)]) {
-  const motion = clipPlayer({mixer: new AnimationMixer(rig)}, {scene: rig, animations: embedded}, fallback);
+  const poseMixer = new AnimationMixer(rig);
+  const motion = clipPlayer({mixer: poseMixer}, {scene: rig, animations: embedded}, fallback);
   motion.hero(5, 0, -1, 0);
   assert.equal(marker.position.x, 0, 'Between beats, use the stance instead of an attack');
   for (let beat = 0; beat < 4; beat++) {
     motion.hero(7 + 2 * beat, 1, beat, 0.5);
     assert.equal(marker.position.x, beat + 1, 'Each story beat must select its own embedded clip');
+    assert.equal(poseMixer.stats.actions.inUse, 1, 'Only the selected clip is active at full weight');
   }
   motion.hero(14, 0, -1, 0);
   assert.equal(marker.position.x, 0, 'Return to the stance after the last beat');
+  assert(poseMixer.stats.actions.inUse <= 1, 'Unselected actions are inactive in the neutral pose');
   motion.dispose();
+  assert.equal(poseMixer.stats.actions.inUse, 0);
 }
 console.log('Verified four distinct fight clips and a neutral stance between beats.');
 
@@ -293,3 +297,9 @@ const forward = new Vector3(0, 0, -1).applyQuaternion(visual.quaternion);
 assert(forward.y < 0.32 && forward.z < -0.85, 'A high grip angle does not point the displayed prop at the ceiling');
 assert(panelControls.get('warehouse-panel-copy') === 'none', 'The warehouse card is hidden again after VR');
 console.log('Verified right-trigger edge detection, native-event deduplication and level prop presentation.');
+
+const { textureDimensions } = await import('../scene/texture-budget.js');
+assert.equal(textureDimensions(1024, 512, 1536), null);
+assert.deepEqual(textureDimensions(4096, 2048, 1536), [1536, 768]);
+assert.deepEqual(textureDimensions(1024, 4096, 2048), [512, 2048]);
+console.log('Verified aspect-preserving texture caps and inactive animation clips.');
