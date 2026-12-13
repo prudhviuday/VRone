@@ -49,6 +49,10 @@ export function loadWarehouseModel(root) {
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       for (const material of materials) {
         material.side = DoubleSide;
+        // The wet floor’s tight highlights shimmer when viewed at shallow
+        // angles in a headset. Keep the response broad without changing maps.
+        if (material.isMeshPhongMaterial) material.shininess = Math.min(material.shininess, 24);
+        if (material.isMeshStandardMaterial) material.roughness = Math.max(material.roughness, 0.47);
         if (material.emissive?.getHex() === 0) {
           material.emissive.setHex(0x67625b);
           material.emissiveIntensity = 0.25;
