@@ -15,6 +15,8 @@ import { createViewerAvatar } from './viewer-avatar.js';
 import { loadPickupProfile } from './pickup-motion.js';
 import { createSceneAudio } from './scene-audio.js';
 import { clipPlayer } from './clip-performer.js';
+import { borrowWalk } from './shared-walk.js';
+import { createStorySubtitles, frameDialogue, openingDuration } from './warehouse-story.js';
 
 export function installNightScene(world, heroModel, studioObjects, heroRoot, spatialPanel) {
   const { root, fog, sky } = warehouseSet();
@@ -83,6 +85,11 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   const audio = createSceneAudio(soundButton, assetBase);
   const picker = document.getElementById('night-assets');
   const status = document.getElementById('night-status');
+  const library = document.getElementById('cast-animation');
+  const subtitles = createStorySubtitles(world, root, document.getElementById('story-subtitles'));
+  const selections = new Map();
+  let audition;
+  let auditionTime = 0;
   const cameraPosition = new Vector3();
   const routeTangent = new Vector3();
   const stagedObjects = [...studioObjects, heroRoot];
@@ -101,9 +108,12 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   world.renderer.xr.addEventListener('sessionend', () => requestAnimationFrame(updatePanelVisibility));
   const savedCamera = { position: world.camera.position.clone(), quaternion: world.camera.quaternion.clone() };
 
-  function animate(time) {
+  function animate(storyTime) {
+    const insideOpening = storyTime < openingDuration;
+    const time = Math.max(0, storyTime - openingDuration);
+    const speaker = subtitles(storyTime);
     const park = 0.60;
-    const progress = time < 5.3 ? park * ease((time - 0.5) / 4.8)
+    const progress = time < 19.8 ? park * ease((storyTime - 0.5) / 4.8)
       : park + (1 - park) * ease((time - 19.8) / 4.0);
     route.getPointAt(progress, car.position);
     route.getTangentAt(progress, routeTangent);
@@ -122,17 +132,28 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       heroMark[0] + (pickupMark[0] - heroMark[0] + 0.3) * towardPickup,
       0, heroMark[1] + (pickupMark[1] - heroMark[1] - 0.25) * towardPickup,
     );
-    hero.object.rotation.y = turn * (1 - towardPickup) - 0.24 * towardPickup;
+    hero.object.visible = true;
+    const facing = 1.94 + (turn - 1.94) * ease(time / 2.0);
+    hero.object.rotation.y = facing * (1 - towardPickup) - 0.24 * towardPickup;
+    hero.object.rotation.x = insideOpening && speaker === 'Jailer' ? Math.sin(storyTime * 4.5) * 0.028 : 0;
+    hero.object.rotation.z = 0;
     const strike = strikes.find(at => time >= at - 0.91 && time <= at + 0.65);
     const combatWeight = strike === undefined ? 0
       : ease((time - strike + 0.91) / 0.26) * (1 - ease((time - strike - 0.30) / 0.35));
     const strikeIndex = strike === undefined ? -1 : strikes.indexOf(strike);
-    heroMotion.hero(time, combatWeight, strikeIndex, strike === undefined ? 0 :
+    if (insideOpening) heroMotion.dialogue(storyTime, speaker === 'Jailer');
+    else heroMotion.hero(time, combatWeight, strikeIndex, strike === undefined ? 0 :
       Math.max(0, Math.min(1, (time - strike + 0.91) / 1.56)));
     for (const [role, actor] of actors) {
       const index = Number(role.at(-1)) - 1;
-      moveRowdy(actor.object, index, time);
-      actor.motion.rowdy(time, strikes[index], skyCue + 0.2 + index * 0.16);
+      moveRowdy(actor.object, index, time, actor.motion.hasWalk);
+      if (insideOpening) {
+        const talking = speaker === 'Rowdy ' + (index + 1);
+        actor.motion.dialogue(storyTime, talking);
+        if (talking) actor.object.rotation.x = Math.sin(storyTime * 4.8) * 0.043;
+      } else {
+        actor.motion.rowdy(time, strikes[index], skyCue + 0.2 + index * 0.16, index);
+      }
     }
 
     prop.visible = assets.has('prop');
@@ -172,10 +193,48 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     }
 
     audio.update(time);
-    if (!world.renderer.xr.isPresenting) frameDesktop(world.camera, time, cameraPosition);
+    if (!world.renderer.xr.isPresenting) {
+      if (insideOpening) frameDialogue(world.camera, storyTime, cameraPosition);
+      else frameDesktop(world.camera, time, cameraPosition);
+    }
+  }
+
+  function refreshLibrary() {
+    selections.clear();
+    library.replaceChildren(new Option('Watch story', ''));
+    for (const [name, actor, motion] of [['Jailer', hero, heroMotion],
+      ...[...actors].map(([role, item]) => ['Rowdy ' + role.at(-1), item, item.motion])]) {
+      const category = document.createElement('optgroup');
+      category.label = name;
+      motion.clips.forEach(({index, name: clip}) => {
+        const key = name + ':' + index;
+        selections.set(key, {actor, motion, index});
+        category.append(new Option(clip, key));
+      });
+      if (category.children.length) library.append(category);
+    }
+    library.disabled = !selections.size;
+  }
+
+  function previewClip() {
+    if (!audition) return;
+    const selected = audition.actor.object;
+    hero.object.visible = hero.object === selected;
+    for (const actor of actors.values()) actor.object.visible = actor.object === selected;
+    car.visible = prop.visible = trail.visible = false;
+    subtitles(-1);
+    selected.position.set(0, 0, -7.25);
+    selected.rotation.set(0, 0.15, 0);
+    audition.motion.preview(audition.index, auditionTime);
+    if (!world.renderer.xr.isPresenting) {
+      world.camera.position.set(0.25, 1.55, -3.15);
+      world.camera.lookAt(cameraPosition.set(0, 0.9, -7.25));
+    }
   }
 
   function replay() {
+    library.value = '';
+    audition = undefined;
     elapsed = 0;
     audio.reset();
     animate(0);
@@ -184,6 +243,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   function mode(enabled) {
     active = enabled;
     root.visible = enabled;
+    if (!enabled) subtitles(-1);
     updatePanelVisibility();
     document.body.classList.toggle('night-scene', enabled);
     status.hidden = picker.parentElement.hidden = replayButton.hidden = soundButton.hidden = !enabled;
@@ -212,6 +272,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
         loadPickupProfile(assetBase).then(profile => {
           pickupProfile = profile;
           prepareHero();
+          refreshLibrary();
         }).catch(error => console.warn('Using authored pickup timing:', error));
       }
     } else {
@@ -228,6 +289,18 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   button.disabled = false;
   button.onclick = () => mode(!active);
   replayButton.onclick = replay;
+  library.onchange = () => {
+    audition = selections.get(library.value);
+    if (!audition) return replay();
+    auditionTime = 0;
+    previewClip();
+  };
+
+  function prepareRowdy(actor, source) {
+    actor.motion?.dispose();
+    actor.mixer.stopAllAction();
+    actor.motion = clipPlayer(actor, source, null, borrowWalk(heroSource, source.scene));
+  }
   function installAsset(role, gltf) {
     let object;
     if (role === 'hero') {
@@ -236,6 +309,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       heroSource = gltf;
       hero = replacement;
       prepareHero();
+      for (const actor of actors.values()) prepareRowdy(actor, actor.source);
       root.add(replacement.object);
       assets.set(role, replacement.object);
       return;
@@ -251,8 +325,8 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       const index = Number(role.at(-1)) - 1;
       actor.object.position.set(4.1 + index * 0.86, 0, -12.15 - (index % 2) * 0.75);
       actor.object.rotation.y = -0.65;
-      actor.mixer.stopAllAction();
-      actor.motion = clipPlayer(actor, gltf);
+      actor.source = gltf;
+      prepareRowdy(actor, gltf);
       actors.get(role)?.motion.dispose();
       actors.set(role, actor);
       object = actor.object;
@@ -280,6 +354,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
         ' cast models with embedded motion.' +
         (assets.size < 7 ? ' You can select any missing originals.' : '') +
         (errors.length ? ' ' + errors.join(' · ') : '');
+      refreshLibrary();
       if (active && files.length) replay();
     } finally {
       picker.value = '';
@@ -323,8 +398,13 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       const frameDelta = Math.max(0, Math.min(delta, 0.1));
       updateViewerAvatar(frameDelta, active);
       if (!active) return;
+      if (audition) {
+        auditionTime += frameDelta;
+        previewClip();
+        return;
+      }
       elapsed += frameDelta;
-      if (elapsed >= fightDuration) replay();
+      if (elapsed >= fightDuration + openingDuration) replay();
       else animate(elapsed);
     }
   }
