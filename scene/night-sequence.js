@@ -14,6 +14,7 @@ import {
 import { createViewerAvatar } from './viewer-avatar.js';
 import { createExitPanelDock } from './exit-panel-dock.js';
 import { loadPickupProfile } from './pickup-motion.js';
+import { fetchNightAssets } from './night-assets.js';
 import { createSceneAudio } from './scene-audio.js';
 import { clipPlayer } from './clip-performer.js';
 import { borrowWalk } from './shared-walk.js';
@@ -346,9 +347,8 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     assets.set(role, object);
   }
 
-  async function importFiles(files) {
+  async function importFiles(files, errors = []) {
     picker.disabled = true;
-    const errors = [];
     try {
       for (const file of files) {
         try {
@@ -375,30 +375,13 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   async function loadBundledAssets() {
     picker.disabled = true;
     status.textContent = 'Checking the bundled scene assets…';
-    let files = [];
+    let bundle;
     try {
-      const base = assetBase;
-      const manifest = await fetch(base + 'scene-assets.json');
-      if (!manifest.ok) throw new Error('Scene asset manifest unavailable');
-      const available = await manifest.json();
-      const downloads = await Promise.allSettled(available.map(async entry => {
-        const name = typeof entry === 'string' ? entry : entry.name;
-        const paths = typeof entry === 'string' ? [entry] : entry.parts;
-        const pieces = await Promise.all(paths.map(async path => {
-          const response = await fetch(base + encodeURIComponent(path));
-          if (!response.ok) throw new Error(path + ' unavailable');
-          return response.blob();
-        }));
-        return new File(pieces, name, {type: 'model/gltf-binary'});
-      }));
-      files = downloads.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
-      for (const result of downloads) {
-        if (result.status === 'rejected') console.warn('Scene model download failed:', result.reason);
-      }
+      bundle = await fetchNightAssets(assetBase);
     } catch (error) {
-      console.warn('Bundled scene assets unavailable:', error);
+      bundle = {files: [], errors: [error.message]};
     }
-    await importFiles(files);
+    await importFiles(bundle.files, bundle.errors);
   }
 
   picker.onchange = () => importFiles(Array.from(picker.files ?? []));
@@ -425,4 +408,5 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   } else {
     mode(true);
   }
+  return {enableSoundForVR: () => { if (active) audio.enableForVR(); }};
 }
