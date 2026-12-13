@@ -18,6 +18,11 @@ await Promise.all(maps.map(async name => {
   console.log('Downloaded CC0 ' + name + ' (' + data.length + ' bytes)');
 }));
 
+const animatedDrops = new Map([
+  ['rowdy1.glb', ['7nckz3ydrqicrcab32pq', ['rowdy1-animated.glb', 'rowdy1.glb']]],
+  ['rowdy3.glb', ['mihrd3u4a5zhjlcdiupa', ['rowdy3-animated.glb', 'rowdy3.glb', 'rodwy3.glb']]],
+  ['hero-animated.glb', ['eulkfku6ziky65oxhplq', ['hero-animated.glb', 'hero.glb', 'Jailer-Rigged.glb']]],
+]);
 const models = [
   ['Gun M416.glb', 'e3yyvc2ognc3s2icpuvq'],
   ['car2-2.glb', '4nafltmdd4k4rq6lxsvq'],
@@ -25,13 +30,18 @@ const models = [
   ['rowdy2.glb', 'hzsdkwjdqbipiivhjefq'],
   ['rowdy3.glb', 'av2mxtsgsnh3jbfepwka'],
   ['rowdy4.glb', 'irkpxk6lvmf2mn4dvdpa'],
+  ['hero-animated.glb', null],
 ];
 
 const downloaded = await Promise.all(models.map(async ([name, id]) => {
-  const candidates = name === 'rowdy3.glb' ? [name, 'rodwy3.glb'] : [name];
-  for (const filename of candidates) {
+  const originalNames = name === 'rowdy3.glb' ? [name, 'rodwy3.glb'] : [name];
+  const animated = animatedDrops.get(name);
+  const sources = animated ? [animated] : [];
+  if (id) sources.push([id, originalNames]);
+
+  for (const [sourceId, filenames] of sources) for (const filename of filenames) {
     try {
-      const url = 'https://anondrop.net/' + id + '/' + encodeURIComponent(filename) + '?download=true';
+      const url = 'https://anondrop.net/' + sourceId + '/' + encodeURIComponent(filename) + '?download=true';
       const response = await fetch(url, { signal: AbortSignal.timeout(40_000) });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const bytes = Buffer.from(await response.arrayBuffer());
@@ -42,7 +52,14 @@ const downloaded = await Promise.all(models.map(async ([name, id]) => {
       }
       if (bytes.length > 25 * 1024 * 1024) throw new Error('asset exceeds the static host file limit');
       const metadata = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+      if (sourceId === animated?.[0] && !metadata.animations?.length) {
+        throw new Error('the animated upload contains no animation clips');
+      }
       await writeFile(new URL(encodeURIComponent(name), directory), bytes);
+      if (sourceId === animated?.[0]) {
+        console.log('Animated asset ' + name + ' clips: ' + JSON.stringify(
+          metadata.animations.map((clip, index) => clip.name || 'Clip ' + (index + 1))));
+      }
       console.log('Bundled ' + name + ' (' + bytes.length + ' bytes, ' +
         (metadata.meshes?.length ?? 0) + ' meshes, ' + (metadata.animations?.length ?? 0) + ' clips, ' +
         (metadata.extensionsUsed ?? []).join(', ') + ')');
