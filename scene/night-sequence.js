@@ -305,8 +305,14 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   }
 
   button.disabled = false;
-  button.onclick = () => mode(!active);
-  replayButton.onclick = replay;
+  button.onclick = () => {
+    if (!active) audio.enableForVR();
+    mode(!active);
+  };
+  replayButton.onclick = () => {
+    audio.enableForVR();
+    replay();
+  };
   library.onchange = () => {
     audition = selections.get(library.value);
     if (!audition) return replay();
