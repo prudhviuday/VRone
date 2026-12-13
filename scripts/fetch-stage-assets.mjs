@@ -1,5 +1,4 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { unzipSync } from 'three/addons/libs/fflate.module.js';
 
 // Poly Haven "Concrete" by Rob Tuytel, CC0:
 // https://polyhaven.com/a/concrete
@@ -72,22 +71,19 @@ if (!motionText.startsWith('HIERARCHY') || !motionText.includes('MOTION')) throw
 await writeFile(new URL('warehouse-pickup.bvh', directory), motion);
 console.log('Bundled CMU warehouse pickup BVH (' + motion.length + ' bytes)');
 
-// Kenney Impact Sounds, CC0. Extract only the cues used in this scene.
-const zip = await download('https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip');
-const soundNames = new Map([
-  ['impactSoft_light_000.ogg', 'step.ogg'],
-  ['impactSoft_heavy_000.ogg', 'contact.ogg'],
+// Kenney Impact Sounds, CC0, mirrored by the CC0 Sounds Library.
+const soundBase = 'https://cc0-sounds.exi.software/sounds/kenney_impactsounds/Audio/';
+const soundNames = [
+  ['impactSoft_medium_000.ogg', 'step.ogg'],
+  ['impactPunch_medium_004.ogg', 'contact.ogg'],
   ['impactMetal_medium_000.ogg', 'pickup.ogg'],
   ['impactMetal_heavy_000.ogg', 'finale.ogg'],
-]);
-const soundFiles = unzipSync(zip, {
-  filter: file => soundNames.has(file.name.split('/').at(-1)),
-});
-for (const [source, destination] of soundNames) {
-  const entry = Object.keys(soundFiles).find(name => name.split('/').at(-1) === source);
-  if (!entry || Buffer.from(soundFiles[entry]).toString('ascii', 0, 4) !== 'OggS') {
-    throw new Error('Missing Kenney Ogg cue: ' + source);
+];
+await Promise.all(soundNames.map(async ([source, destination]) => {
+  const cue = await download(soundBase + source);
+  if (Buffer.from(cue).toString('ascii', 0, 4) !== 'OggS') {
+    throw new Error('Invalid Kenney Ogg cue: ' + source);
   }
-  await writeFile(new URL(destination, directory), soundFiles[entry]);
-}
-console.log('Bundled ' + soundNames.size + ' Kenney CC0 sound cues');
+  await writeFile(new URL(destination, directory), cue);
+}));
+console.log('Bundled ' + soundNames.length + ' Kenney CC0 sound cues');
