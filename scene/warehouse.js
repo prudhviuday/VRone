@@ -1,6 +1,7 @@
 import {
-  Box3, Vector3, LoadingManager, Color, DirectionalLight, DoubleSide, FogExp2, Group, HemisphereLight,
-  PointLight,
+  Box3, BoxGeometry, Color, DirectionalLight, DoubleSide, FogExp2, Group,
+  HemisphereLight, LoadingManager, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PointLight, Vector3,
 } from 'three';
 
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
@@ -49,8 +50,8 @@ export function loadWarehouseModel(root) {
       for (const material of materials) {
         material.side = DoubleSide;
         if (material.emissive?.getHex() === 0) {
-          material.emissive.setHex(0x46576f);
-          material.emissiveIntensity = 0.55;
+          material.emissive.setHex(0x67625b);
+          material.emissiveIntensity = 0.25;
         }
       }
     });
@@ -61,15 +62,34 @@ export function loadWarehouseModel(root) {
 export function warehouseSet() {
   const root = new Group();
   root.name = 'Warehouse interior';
-  const fill = new DirectionalLight(0xe0ebff, 2.0);
-  fill.position.set(-9, 12, 4);
-  const warm = new PointLight(0xffd7a8, 185, 25, 2);
-  warm.position.set(4, 5.4, -10);
-  const overhead = new PointLight(0xd0e7ff, 265, 26, 2);
-  overhead.position.set(-2, 5.2, -7.8);
-  const ceiling = new PointLight(0xe3efff, 180, 27, 2);
-  ceiling.position.set(0, 5.7, -18);
-  const backdrop = new HemisphereLight(0xd7e6ff, 0x9491a1, 1.5);
-  root.add(fill, warm, overhead, ceiling, backdrop);
-  return { root, fog: new FogExp2(0x101524, 0.015), sky: new Color(0x101524) };
+
+  const fill = new DirectionalLight(0xfff5e7, 1.38);
+  fill.position.set(-5.5, 8, 4.5);
+  const ambient = new HemisphereLight(0xf2ede4, 0x807971, 1.32);
+  root.add(fill, ambient);
+
+  const housingGeometry = new BoxGeometry(2.23, 0.16, 0.44);
+  const diffuserGeometry = new BoxGeometry(2.04, 0.045, 0.32);
+  const housing = new MeshStandardMaterial({ color: 0x343533, roughness: 0.82 });
+  const workLights = [
+    { name: 'Main aisle strip', position: [-3.2, 5.1, -7.0], color: 0xfff5e5, power: 205 },
+    { name: 'Loading bay strip', position: [4.4, 5.55, -11.4], color: 0xffd4a0, power: 230 },
+    { name: 'Rear aisle strip', position: [-1.2, 5.65, -17.1], color: 0xffecd1, power: 185 },
+  ];
+  for (const { name, position, color, power } of workLights) {
+    const fixture = new Group();
+    fixture.name = name;
+    fixture.position.fromArray(position);
+
+    const shell = new Mesh(housingGeometry, housing);
+    const diffuser = new Mesh(diffuserGeometry, new MeshBasicMaterial({ color, toneMapped: false }));
+    diffuser.position.y = -0.08;
+    const lamp = new PointLight(color, power, 23, 2);
+    lamp.position.y = -0.19;
+
+    fixture.add(shell, diffuser, lamp);
+    root.add(fixture);
+  }
+
+  return { root, fog: new FogExp2(0x25231f, 0.009), sky: new Color(0x25231f) };
 }
