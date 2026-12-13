@@ -8,3 +8,5 @@ dist/
 .env.*
 !.env.example
 /public/stage/*.jpg
+/public/stage/*.glb
+/public/stage/scene-assets.json
