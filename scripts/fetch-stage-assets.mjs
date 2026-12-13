@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { unzipSync } from 'three/addons/libs/fflate.module.js';
 
 // Poly Haven "Concrete" by Rob Tuytel, CC0:
 // https://polyhaven.com/a/concrete
@@ -56,3 +57,37 @@ const downloaded = await Promise.all(models.map(async ([name, id]) => {
 const available = downloaded.filter(Boolean);
 await writeFile(new URL('scene-assets.json', directory), JSON.stringify(available) + '\n');
 console.log('Bundled ' + available.length + ' / ' + models.length + ' scene GLBs');
+
+async function download(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + url);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+// CMU Graphics Lab, subject 143, trial 10: Walk And Pick up Tool Box.
+// BVH conversion by Bruce Hahne, mirrored by una-dinosauria.
+const motion = await download('https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/143/143_10.bvh');
+const motionText = new TextDecoder().decode(motion);
+if (!motionText.startsWith('HIERARCHY') || !motionText.includes('MOTION')) throw new Error('Invalid CMU BVH');
+await writeFile(new URL('warehouse-pickup.bvh', directory), motion);
+console.log('Bundled CMU warehouse pickup BVH (' + motion.length + ' bytes)');
+
+// Kenney Impact Sounds, CC0. Extract only the cues used in this scene.
+const zip = await download('https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip');
+const soundNames = new Map([
+  ['impactSoft_light_000.ogg', 'step.ogg'],
+  ['impactSoft_heavy_000.ogg', 'contact.ogg'],
+  ['impactMetal_medium_000.ogg', 'pickup.ogg'],
+  ['impactMetal_heavy_000.ogg', 'finale.ogg'],
+]);
+const soundFiles = unzipSync(zip, {
+  filter: file => soundNames.has(file.name.split('/').at(-1)),
+});
+for (const [source, destination] of soundNames) {
+  const entry = Object.keys(soundFiles).find(name => name.split('/').at(-1) === source);
+  if (!entry || Buffer.from(soundFiles[entry]).toString('ascii', 0, 4) !== 'OggS') {
+    throw new Error('Missing Kenney Ogg cue: ' + source);
+  }
+  await writeFile(new URL(destination, directory), soundFiles[entry]);
+}
+console.log('Bundled ' + soundNames.size + ' Kenney CC0 sound cues');
