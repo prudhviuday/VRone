@@ -18,7 +18,6 @@ export function createControllerTracking(player) {
   const poseRotation = new Quaternion();
   const facing = new Matrix4();
   const worldUp = new Vector3(0, 1, 0);
-  const localRight = new Vector3();
   let hasRay = false;
 
   function read(frame, source, space) {
