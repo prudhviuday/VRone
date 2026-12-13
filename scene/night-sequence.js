@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createRehearsalClips } from '../src/rehearsal.js';
-import { warehouseSet } from './warehouse.js';
+import { loadWarehouseModel, warehouseSet } from './warehouse.js';
 import { castMember, placeModel, readSceneAsset } from './models.js';
 
 const duration = 20;
@@ -69,6 +69,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   let studioSky;
   let studioFog;
   let active = false;
+  let requestedAssets = false;
   let elapsed = 0;
   const updatePanelVisibility = () => {
     if (spatialPanel?.isObject3D) {
@@ -148,6 +149,11 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
         world.camera.lookAt(cameraPosition.set(0.8, 1.3, -9));
       }
       replay();
+      if (!requestedAssets) {
+        requestedAssets = true;
+        loadWarehouseModel(root).catch(error => console.warn('Using procedural warehouse:', error));
+        void loadBundledAssets();
+      }
     } else {
       stagedObjects.forEach((object, index) => { object.visible = studioVisibility[index]; });
       world.scene.background = studioSky;
@@ -162,39 +168,71 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   button.disabled = false;
   button.onclick = () => mode(!active);
   replayButton.onclick = replay;
-  picker.onchange = async () => {
-    const errors = [];
-    picker.disabled = true;
-    for (const file of picker.files ?? []) {
-      try {
-        const [role, gltf] = await readSceneAsset(file);
-        let object;
-        if (role === 'car') {
-          object = placeModel(gltf.scene, 'length', 4.65).pivot;
-          car.add(object);
-        } else if (role === 'prop') {
-          object = placeModel(gltf.scene, 'length', 0.72).pivot;
-          prop.add(object);
-        } else {
-          const actor = castMember(gltf, 1.72);
-          const index = Number(role.at(-1)) - 1;
-          actor.object.position.set(4.1 + index * 0.86, 0, -12.15 - (index % 2) * 0.75);
-          actor.object.rotation.y = -0.65;
-          actors.set(role, actor);
-          object = actor.object;
-          root.add(object);
-        }
-        assets.get(role)?.removeFromParent();
-        assets.set(role, object);
-      } catch (error) {
-        errors.push(file.name + ': ' + error.message);
-      }
+  function installAsset(role, gltf) {
+    let object;
+    if (role === 'car') {
+      object = placeModel(gltf.scene, 'length', 4.65).pivot;
+      car.add(object);
+    } else if (role === 'prop') {
+      object = placeModel(gltf.scene, 'length', 0.72).pivot;
+      prop.add(object);
+    } else {
+      const actor = castMember(gltf, 1.72);
+      const index = Number(role.at(-1)) - 1;
+      actor.object.position.set(4.1 + index * 0.86, 0, -12.15 - (index % 2) * 0.75);
+      actor.object.rotation.y = -0.65;
+      actors.set(role, actor);
+      object = actor.object;
+      root.add(object);
     }
-    status.textContent = assets.size + ' / 6 scene GLBs loaded.' + (errors.length ? ' ' + errors.join(' · ') : '');
-    picker.value = '';
-    picker.disabled = false;
-    if (active) replay();
-  };
+    assets.get(role)?.removeFromParent();
+    assets.set(role, object);
+  }
+
+  async function importFiles(files) {
+    picker.disabled = true;
+    const errors = [];
+    try {
+      for (const file of files) {
+        try {
+          const [role, gltf] = await readSceneAsset(file);
+          installAsset(role, gltf);
+        } catch (error) {
+          errors.push(file.name + ': ' + error.message);
+        }
+      }
+      status.textContent = assets.size + ' / 6 scene GLBs loaded.' +
+        (assets.size < 6 ? ' You can select any missing originals.' : '') +
+        (errors.length ? ' ' + errors.join(' · ') : '');
+      if (active && files.length) replay();
+    } finally {
+      picker.value = '';
+      picker.disabled = false;
+    }
+  }
+
+  async function loadBundledAssets() {
+    picker.disabled = true;
+    status.textContent = 'Checking the bundled scene assets…';
+    let files = [];
+    try {
+      const base = import.meta.env.BASE_URL + 'stage/';
+      const manifest = await fetch(base + 'scene-assets.json');
+      if (!manifest.ok) throw new Error('Scene asset manifest unavailable');
+      const available = await manifest.json();
+      const downloads = await Promise.allSettled(available.map(async name => {
+        const response = await fetch(base + encodeURIComponent(name));
+        if (!response.ok) throw new Error(name + ' unavailable');
+        return new File([await response.blob()], name);
+      }));
+      files = downloads.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+    } catch (error) {
+      console.warn('Bundled scene assets unavailable:', error);
+    }
+    await importFiles(files);
+  }
+
+  picker.onchange = () => importFiles(Array.from(picker.files ?? []));
 
   class NightTimeline extends createSystem({}) {
     update(delta) {
