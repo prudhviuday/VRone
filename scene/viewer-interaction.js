@@ -1,0 +1,184 @@
+import {
+  Group, Mesh, MeshBasicMaterial, Quaternion, Ray, RingGeometry, SphereGeometry, Vector3,
+} from 'three';
+
+export const hitsToDefeat = 4;
+
+export function registerArcadeHit(state, time) {
+  if (state.hits >= hitsToDefeat) return false;
+  state.hits += 1;
+  state.lastHit = time;
+  if (state.hits === hitsToDefeat) state.downAt = time;
+  return true;
+}
+
+export function createViewerInteraction(world, root, actors, isPlaying) {
+  const xr = world.renderer.xr;
+  const gunAnchor = new Group();
+  gunAnchor.name = 'Viewer controller prop';
+  gunAnchor.visible = false;
+  root.add(gunAnchor);
+
+  const targetMarker = new Mesh(new RingGeometry(0.10, 0.127, 20),
+    new MeshBasicMaterial({color: 0xffcb83, transparent: true, opacity: 0.9, depthTest: false}));
+  targetMarker.visible = false;
+  root.add(targetMarker);
+
+  const dot = new SphereGeometry(0.022, 5, 4);
+  const red = new MeshBasicMaterial({color: 0xb52232, transparent: true, opacity: 0.95});
+  const hitGroup = new Group();
+  hitGroup.visible = false;
+  root.add(hitGroup);
+  const particles = Array.from({length: 9}, (_, index) => {
+    const mesh = new Mesh(dot, red);
+    hitGroup.add(mesh);
+    const angle = index * 2.39996;
+    return {mesh, velocity: new Vector3(Math.cos(angle) * 0.65, 0.22 + index * 0.05, Math.sin(angle) * 0.65)};
+  });
+  const poseRotation = new Quaternion();
+  const worldRotation = new Quaternion();
+  const view = new Vector3();
+  const center = new Vector3();
+  const selectionRay = new Ray();
+  const hitPoint = new Vector3();
+  const cursor = new Vector3();
+  let lastHitTime = -Infinity;
+  let currentTime = 0;
+  let currentSession;
+  let model;
+  let aimSource;
+  const states = new Map();
+
+  function stateFor(actor) {
+    if (!states.has(actor)) states.set(actor, {hits: 0, lastHit: -Infinity, downAt: Infinity, yaw: 0});
+    return states.get(actor);
+  }
+
+  function setRay(frame, source, space) {
+    const pose = frame.getPose(source.targetRaySpace, space);
+    if (!pose) return false;
+    world.player.updateWorldMatrix(true, false);
+    const matrix = pose.transform.matrix;
+    selectionRay.origin.set(matrix[12], matrix[13], matrix[14]).applyMatrix4(world.player.matrixWorld);
+    selectionRay.direction.set(-matrix[8], -matrix[9], -matrix[10]).transformDirection(world.player.matrixWorld);
+    return true;
+  }
+
+  function pick() {
+    let selection;
+    let nearest = 22;
+    for (const actor of actors.values()) {
+      if (!actor.object.visible || stateFor(actor).hits >= hitsToDefeat) continue;
+      center.copy(actor.object.position);
+      center.y += 0.88;
+      const distance = cursor.subVectors(center, selectionRay.origin).dot(selectionRay.direction);
+      if (distance < 0 || distance >= nearest || selectionRay.distanceSqToPoint(center) > 0.48) continue;
+      nearest = distance;
+      selection = actor;
+    }
+    return selection;
+  }
+
+  function select(event) {
+    const source = event.inputSource;
+    const space = xr.getReferenceSpace();
+    if (!model || !isPlaying() || !xr.isPresenting || !space || source.handedness !== 'right' ||
+        !source.gamepad || !setRay(event.frame, source, space)) return;
+    const actor = pick();
+    if (!actor) return;
+    const state = stateFor(actor);
+    if (!registerArcadeHit(state, currentTime)) return;
+    state.yaw = actor.object.rotation.y;
+    hitPoint.copy(actor.object.position);
+    hitPoint.y += 0.93;
+    lastHitTime = currentTime;
+  }
+
+  function detach() {
+    currentSession?.removeEventListener('select', select);
+    currentSession = undefined;
+    aimSource = undefined;
+    gunAnchor.visible = targetMarker.visible = hitGroup.visible = false;
+  }
+  function attach() {
+    detach();
+    currentSession = xr.getSession();
+    currentSession?.addEventListener('select', select);
+  }
+  xr.addEventListener('sessionstart', attach);
+  xr.addEventListener('sessionend', detach);
+  if (xr.isPresenting) attach();
+
+  return {
+    setProp(object) {
+      model?.removeFromParent();
+      model = object.clone(true);
+      model.rotation.y += Math.PI;
+      model.position.set(0, -0.03, -0.16);
+      gunAnchor.add(model);
+    },
+    reset() {
+      states.clear();
+      currentTime = 0;
+      lastHitTime = -Infinity;
+      targetMarker.visible = hitGroup.visible = false;
+    },
+    isDown(actor) { return states.get(actor)?.hits >= hitsToDefeat; },
+    down(actor, time) {
+      const state = states.get(actor);
+      const animated = actor.motion.defeat(time - state.downAt);
+      actor.object.rotation.y = state.yaw;
+      if (!animated) {
+        const t = Math.min(1, Math.max(0, (time - state.downAt) / 0.65));
+        actor.object.rotation.x = -Math.PI / 2 * t * t * (3 - 2 * t);
+        actor.object.position.y = 0.12 * t;
+      }
+    },
+    react(actor, time) {
+      const age = time - (states.get(actor)?.lastHit ?? -Infinity);
+      if (age >= 0 && age < 0.25) actor.object.rotation.x -= Math.sin(Math.PI * age / 0.25) * 0.14;
+    },
+    update(time) {
+      currentTime = time;
+      gunAnchor.visible = targetMarker.visible = hitGroup.visible = false;
+      if (!xr.isPresenting || !model || !isPlaying()) return;
+      const frame = xr.getFrame();
+      const space = xr.getReferenceSpace();
+      if (!frame || !space || !currentSession) return;
+      if (!aimSource || !Array.from(currentSession.inputSources).includes(aimSource)) {
+        aimSource = Array.from(currentSession.inputSources)
+          .find(source => source.handedness === 'right' && source.gamepad);
+      }
+      if (aimSource && setRay(frame, aimSource, space)) {
+        const grip = frame.getPose(aimSource.gripSpace ?? aimSource.targetRaySpace, space);
+        if (grip) {
+          const {position, orientation} = grip.transform;
+          gunAnchor.position.set(position.x, position.y, position.z).applyMatrix4(world.player.matrixWorld);
+          world.player.getWorldQuaternion(worldRotation);
+          poseRotation.set(orientation.x, orientation.y, orientation.z, orientation.w);
+          gunAnchor.quaternion.copy(worldRotation).multiply(poseRotation);
+          gunAnchor.visible = true;
+        }
+        const hovered = pick();
+        if (hovered) {
+          targetMarker.position.copy(hovered.object.position);
+          targetMarker.position.y += 1.98;
+          const camera = xr.getCamera();
+          camera.getWorldPosition(view);
+          targetMarker.lookAt(view);
+          targetMarker.visible = true;
+        }
+      }
+      const age = time - lastHitTime;
+      if (age >= 0 && age < 0.42) {
+        hitGroup.visible = true;
+        hitGroup.position.copy(hitPoint);
+        red.opacity = 0.95 * (1 - age / 0.42);
+        for (const {mesh, velocity} of particles) {
+          mesh.position.copy(velocity).multiplyScalar(age);
+          mesh.position.y -= age * age * 2.0;
+        }
+      }
+    },
+  };
+}
