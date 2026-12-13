@@ -25,7 +25,7 @@ const performance = [
   [27.2, nod], [28.4, idle], [30, idle],
 ];
 
-export function createRehearsalClips(root) {
+export function createRehearsalClips(root, authoredClip) {
   const bones = new Map();
   root.traverse(node => {
     if (node.isBone) bones.set(node.name.replace(/^mixamorig[\s_:]*/i, ''), node);
@@ -93,6 +93,7 @@ export function createRehearsalClips(root) {
   }
 
   try {
+    if (authoredClip) return [clip(...authoredClip)];
     return [
       clip('Stage rehearsal · 30 s', performance),
       clip('Wave', waveBeats),
