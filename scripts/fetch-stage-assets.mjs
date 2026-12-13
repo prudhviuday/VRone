@@ -115,3 +115,19 @@ await Promise.all(soundNames.map(async ([source, destination]) => {
   await writeFile(new URL(destination, directory), cue);
 }));
 console.log('Bundled ' + soundNames.length + ' Kenney CC0 sound cues');
+
+// EZduzziteh's CC0 vocal recordings. The game retains a short generated
+// reaction if the mirror is temporarily unavailable.
+for (const [source, destination] of [['hurt_01.mp3', 'rowdy-grunt.mp3'], ['hurt_05.mp3', 'rowdy-fall.mp3']]) {
+  try {
+    const bytes = await download('https://opengameart.org/sites/default/files/' + source);
+    const signature = new TextDecoder().decode(bytes.subarray(0, 3));
+    if (signature !== 'ID3' && !(bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) {
+      throw new Error('response is not MP3 audio');
+    }
+    await writeFile(new URL(destination, directory), bytes);
+    console.log('Bundled CC0 rowdy voice: ' + destination);
+  } catch (error) {
+    console.warn('Using generated rowdy voice for ' + destination + ': ' + error.message);
+  }
+}
