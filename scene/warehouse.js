@@ -78,7 +78,7 @@ export function warehouseSet() {
   const workLights = [
     { name: 'Main aisle strip', position: [-3.2, 5.1, -7.0], color: 0xfff5e5, power: 205 },
     { name: 'Loading bay strip', position: [4.4, 5.55, -11.4], color: 0xffd4a0, power: 230 },
-    { name: 'Rear aisle strip', position: [-1.2, 5.65, -17.1], color: 0xffecd1, power: 185 },
+    { name: 'Rear aisle strip', position: [-1.2, 5.65, -17.1], color: 0xffecd1 },
   ];
   for (const { name, position, color, power } of workLights) {
     const fixture = new Group();
@@ -88,10 +88,12 @@ export function warehouseSet() {
     const shell = new Mesh(housingGeometry, housing);
     const diffuser = new Mesh(diffuserGeometry, new MeshBasicMaterial({ color, toneMapped: false }));
     diffuser.position.y = -0.08;
-    const lamp = new PointLight(color, power, 23, 2);
-    lamp.position.y = -0.19;
-
-    fixture.add(shell, diffuser, lamp);
+    fixture.add(shell, diffuser);
+    if (power) {
+      const lamp = new PointLight(color, power, 23, 2);
+      lamp.position.y = -0.19;
+      fixture.add(lamp);
+    }
     root.add(fixture);
   }
 
