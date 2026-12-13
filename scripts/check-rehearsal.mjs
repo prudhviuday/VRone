@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AnimationMixer, Bone, Group, Matrix4, Vector3 } from 'three';
+import { AnimationMixer, Bone, Group, Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { createRehearsalClips } from '../src/rehearsal.js';
 
 // Load the original GLB's node graph without decoding textures or rendering.
@@ -51,3 +51,43 @@ assert(relativeHandHeight() < -0.2, 'Right arm rests at the actor’s side');
 mixer.setTime(7.3);
 assert(relativeHandHeight() > 0.12, 'Right hand rises above the shoulder for the wave');
 console.log('Verified four clips on the original Jailer rig, 30-second timing, and visible wave displacement.');
+
+const {
+  fightDuration, frameDesktop, heroFight, moveRowdy, skyCue, strikes,
+} = await import('../scene/choreography.js');
+const [fight] = createRehearsalClips(root, heroFight);
+assert.equal(fight.duration, fightDuration);
+for (const track of fight.tracks) assert(track.validate());
+
+const fightMixer = new AnimationMixer(root);
+fightMixer.clipAction(fight).play();
+fightMixer.setTime(16.2);
+const pickupHeight = relativeHandHeight();
+fightMixer.setTime(skyCue);
+assert(relativeHandHeight() > pickupHeight + 0.3, 'Hero raises the hand after the pickup');
+fightMixer.stopAllAction();
+
+const actor = new Group();
+for (const [index, hit] of strikes.entries()) {
+  moveRowdy(actor, index, 0);
+  const start = actor.position.clone();
+  moveRowdy(actor, index, hit - 0.1);
+  assert(actor.position.distanceTo(start) > 2);
+  const contact = actor.position.clone();
+  moveRowdy(actor, index, hit + 0.42);
+  assert(actor.position.distanceTo(contact) > 0.35);
+  const reaction = actor.position.clone();
+  moveRowdy(actor, index, skyCue + 2.4);
+  assert(actor.position.distanceTo(reaction) > 2);
+  moveRowdy(actor, index, fightDuration);
+  assert.equal(actor.visible, false);
+  moveRowdy(actor, index, 0);
+  assert(actor.visible && actor.position.equals(start));
+}
+const camera = new PerspectiveCamera();
+const look = new Vector3();
+frameDesktop(camera, 0, look);
+const establishing = camera.position.clone();
+frameDesktop(camera, 9.5, look);
+assert(camera.position.distanceTo(establishing) > 4);
+console.log('Verified the hero poses, four rowdy reactions and exits, replay, and desktop camera motion.');
