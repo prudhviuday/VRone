@@ -119,3 +119,49 @@ for (const fallback of [null, makeClips('Authored stance', 0)]) {
   motion.dispose();
 }
 console.log('Verified four distinct fight clips and a neutral stance between beats.');
+
+const { createViewerAvatar } = await import('../scene/viewer-avatar.js');
+const xrPlayer = new Group();
+const xrRoot = new Group();
+xrRoot.add(xrPlayer);
+const leftAxes = [0, 0, 0, -1];
+const rightAxes = [0, 0, 0, 0];
+const trackedHead = new Vector3(0.37, 1.62, -0.19);
+const fakeSession = {inputSources: [
+  {handedness: 'left', gamepad: {axes: leftAxes}},
+  {handedness: 'right', gamepad: {axes: rightAxes}},
+]};
+const fakeSpace = {};
+const fakeFrame = {getViewerPose: () => ({
+  transform: {position: trackedHead, orientation: {x: 0, y: 0, z: 0, w: 1}},
+})};
+const xr = {
+  isPresenting: true,
+  getSession: () => fakeSession,
+  getFrame: () => fakeFrame,
+  getReferenceSpace: () => fakeSpace,
+};
+const moveViewer = createViewerAvatar({
+  player: xrPlayer, renderer: {xr}, getPersistentRoot: () => xrRoot,
+});
+for (let frame = 0; frame < 60; frame++) moveViewer(0.1, true);
+assert(xrPlayer.position.z < -9, 'Left stick can reach the fight beyond the former boundary');
+leftAxes[3] = 0;
+const headAtTurn = xrPlayer.localToWorld(trackedHead.clone());
+rightAxes[2] = 0.9;
+moveViewer(0.1, true);
+const facing = new Vector3(0, 0, -1).applyQuaternion(xrPlayer.quaternion);
+assert(Math.abs(facing.x - 0.5) < 1e-6, 'Right stick turns the viewpoint 30 degrees to the right');
+assert(xrPlayer.localToWorld(trackedHead.clone()).distanceTo(headAtTurn) < 1e-6, 'Snap turn keeps headset position stationary');
+const firstTurn = xrPlayer.quaternion.clone();
+moveViewer(0.1, true);
+assert(xrPlayer.quaternion.equals(firstTurn), 'Holding the stick does not repeat the snap turn');
+rightAxes[2] = 0;
+moveViewer(0.1, true);
+rightAxes[2] = -0.9;
+moveViewer(0.1, true);
+assert(Math.abs(xrPlayer.quaternion.w - 1) < 1e-6, 'Releasing the stick allows an opposite turn');
+xr.isPresenting = false;
+moveViewer(0, false);
+assert(xrPlayer.position.lengthSq() === 0, 'Leaving XR restores the original origin');
+console.log('Verified open XR movement, right-stick snap turn, headset pivot and reset.');
