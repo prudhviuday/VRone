@@ -49,11 +49,12 @@ export function createSceneAudio(button, base) {
   let output;
   let loading;
   let enabled = false;
+  let explicitlyMuted = false;
   let previous = 0;
   const clips = new Map();
 
-  async function toggle() {
-    enabled = !enabled;
+  async function setSound(next) {
+    enabled = next;
     button.textContent = enabled ? 'Mute sound' : 'Enable sound';
     button.setAttribute('aria-pressed', String(enabled));
     if (output) output.gain.value = +enabled;
@@ -101,10 +102,15 @@ export function createSceneAudio(button, base) {
     source.start(context.currentTime + delay);
   }
 
-  button.addEventListener('click', () => void toggle());
+  button.addEventListener('click', () => {
+    explicitlyMuted = enabled;
+    void setSound(!enabled);
+  });
   return {
+    enableForVR() { if (!explicitlyMuted) void setSound(true); },
     reset() { previous = 0; },
     playerShot(hit, down) {
+      if (enabled && context?.state === 'suspended') void context.resume().catch(() => {});
       play('shot', 0.62, 1.04, 0.16);
       play('shot', 0.12, 0.78, -0.42, 0.14);
       if (hit) {
