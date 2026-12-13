@@ -1,0 +1,68 @@
+name: Build and deploy studio
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Inspect original GLB
+        run: |
+          node --input-type=module <<'JS' | tee -a "$GITHUB_STEP_SUMMARY"
+          import { readFileSync } from 'node:fs';
+          const bytes = readFileSync('Jailer-Rigged.glb');
+          if (bytes.toString('ascii', 0, 4) !== 'glTF' ||
+              bytes.readUInt32LE(4) !== 2 ||
+              bytes.readUInt32LE(8) !== bytes.length ||
+              bytes.readUInt32LE(16) !== 0x4e4f534a) {
+            throw new Error('Expected the original binary glTF 2.0 asset.');
+          }
+          const data = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+          const clips = data.animations ?? [];
+          console.log('### Jailer-Rigged.glb');
+          console.log('');
+          console.log((data.skins?.length ?? 0) + ' skin(s), ' + clips.length + ' embedded clip(s).');
+          for (const [index, clip] of clips.entries()) {
+            console.log('- ' + JSON.stringify(clip.name || 'Clip ' + (index + 1)) +
+              ' (' + clip.channels.length + ' channels)');
+          }
+          JS
+      - run: npm run build
+      - name: Copy original character
+        run: |
+          cp Jailer-Rigged.glb dist/Jailer-Rigged.glb
+          cmp Jailer-Rigged.glb dist/Jailer-Rigged.glb
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - id: deployment
+        uses: actions/deploy-pages@v4
