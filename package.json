@@ -1,0 +1,22 @@
+{
+  "name": "vrone",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@iwsdk/core": "1.0.0",
+    "three": "npm:super-three@0.185.0"
+  },
+  "overrides": {
+    "three": "npm:super-three@0.185.0"
+  },
+  "devDependencies": {
+    "@iwsdk/vite-plugin-dev": "1.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0"
+  }
+}
