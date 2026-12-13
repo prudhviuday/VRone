@@ -152,6 +152,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
         continue;
       }
       moveRowdy(actor.object, index, time, actor.motion.hasWalk);
+      if (!actor.object.visible) continue;
       if (insideOpening) {
         const talking = speaker === 'Rowdy ' + (index + 1);
         actor.motion.dialogue(storyTime, talking);
