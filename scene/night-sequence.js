@@ -126,7 +126,9 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     const strike = strikes.find(at => time >= at - 0.91 && time <= at + 0.65);
     const combatWeight = strike === undefined ? 0
       : ease((time - strike + 0.91) / 0.26) * (1 - ease((time - strike - 0.30) / 0.35));
-    heroMotion.hero(time, combatWeight, strike === undefined ? 0 : time - strike + 0.91);
+    const strikeIndex = strike === undefined ? -1 : strikes.indexOf(strike);
+    heroMotion.hero(time, combatWeight, strikeIndex, strike === undefined ? 0 :
+      Math.max(0, Math.min(1, (time - strike + 0.91) / 1.56)));
     for (const [role, actor] of actors) {
       const index = Number(role.at(-1)) - 1;
       moveRowdy(actor.object, index, time);
@@ -294,12 +296,20 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       const manifest = await fetch(base + 'scene-assets.json');
       if (!manifest.ok) throw new Error('Scene asset manifest unavailable');
       const available = await manifest.json();
-      const downloads = await Promise.allSettled(available.map(async name => {
-        const response = await fetch(base + encodeURIComponent(name));
-        if (!response.ok) throw new Error(name + ' unavailable');
-        return new File([await response.blob()], name);
+      const downloads = await Promise.allSettled(available.map(async entry => {
+        const name = typeof entry === 'string' ? entry : entry.name;
+        const paths = typeof entry === 'string' ? [entry] : entry.parts;
+        const pieces = await Promise.all(paths.map(async path => {
+          const response = await fetch(base + encodeURIComponent(path));
+          if (!response.ok) throw new Error(path + ' unavailable');
+          return response.blob();
+        }));
+        return new File(pieces, name, {type: 'model/gltf-binary'});
       }));
       files = downloads.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+      for (const result of downloads) {
+        if (result.status === 'rejected') console.warn('Scene model download failed:', result.reason);
+      }
     } catch (error) {
       console.warn('Bundled scene assets unavailable:', error);
     }
