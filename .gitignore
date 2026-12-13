@@ -10,3 +10,4 @@ dist/
 /public/stage/*.jpg
 /public/stage/*.glb
 /public/stage/scene-assets.json
+/public/stage/*.glb.part-*
