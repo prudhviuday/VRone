@@ -62,9 +62,15 @@
       <label hidden>Load scene GLBs <input id="night-assets" type="file" accept=".glb" multiple></label>
       <p id="night-status" role="status" hidden>Loading the scene GLBs…</p>
       <p id="warehouse-status" role="status" hidden>The warehouse model could not be loaded.</p>
+      <label>Animation library
+        <select id="cast-animation" disabled><option value="">Watch story</option></select>
+      </label>
       <small>Quest 2: move with the left Touch thumbstick.</small>
     </section>
+    <p id="story-subtitles" role="status" aria-live="polite" hidden></p>
     <style>
+      #story-subtitles {position:fixed;z-index:9;bottom:14dvh;left:50%;transform:translateX(-50%);max-width:88vw;width:max-content;margin:0;background:#101827e8;color:#fff;padding:.7rem 1rem;border-radius:.45rem;font-size:clamp(.9rem,2vw,1.25rem);text-align:center;pointer-events:none}
+      #cast-animation {max-width:100%;background:#253043;color:#fff}
       .scene-actions {display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}
       body.night-scene .studio-panel, body.night-scene .desktop-hint {display:none}
       body:not(.night-scene) .night-media, [hidden] { display: none !important; }
