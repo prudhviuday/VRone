@@ -16,6 +16,7 @@ import { loadPickupProfile } from './pickup-motion.js';
 import { createSceneAudio } from './scene-audio.js';
 import { clipPlayer } from './clip-performer.js';
 import { borrowWalk } from './shared-walk.js';
+import { createViewerInteraction } from './viewer-interaction.js';
 import { createStorySubtitles, frameDialogue, openingDuration } from './warehouse-story.js';
 
 export function installNightScene(world, heroModel, studioObjects, heroRoot, spatialPanel) {
@@ -99,6 +100,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   let active = false;
   let requestedAssets = false;
   let elapsed = 0;
+  const viewerInteraction = createViewerInteraction(world, root, actors, () => active && !audition);
   const updatePanelVisibility = () => {
     if (spatialPanel?.isObject3D) {
       spatialPanel.visible = !active;
@@ -144,6 +146,10 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       Math.max(0, Math.min(1, (time - strike + 0.91) / 1.56)));
     for (const [role, actor] of actors) {
       const index = Number(role.at(-1)) - 1;
+      if (viewerInteraction.isDown(actor)) {
+        viewerInteraction.down(actor, storyTime);
+        continue;
+      }
       moveRowdy(actor.object, index, time, actor.motion.hasWalk);
       if (insideOpening) {
         const talking = speaker === 'Rowdy ' + (index + 1);
@@ -152,6 +158,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       } else {
         actor.motion.rowdy(time, strikes[index], skyCue + 0.2 + index * 0.16, index);
       }
+      viewerInteraction.react(actor, storyTime);
     }
 
     prop.visible = assets.has('prop');
@@ -190,6 +197,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       trail.material.opacity = 0.8 * (1 - age / 0.25);
     }
 
+    viewerInteraction.update(storyTime);
     audio.update(time);
     if (!world.renderer.xr.isPresenting) {
       if (insideOpening) frameDialogue(world.camera, storyTime, cameraPosition);
@@ -221,6 +229,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     for (const actor of actors.values()) actor.object.visible = actor.object === selected;
     car.visible = prop.visible = trail.visible = false;
     subtitles(-1);
+    viewerInteraction.update(elapsed);
     selected.position.set(0, 0, -7.25);
     selected.rotation.set(0, 0.15, 0);
     audition.motion.preview(audition.index, auditionTime);
@@ -235,13 +244,14 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     audition = undefined;
     elapsed = 0;
     audio.reset();
+    viewerInteraction.reset();
     animate(0);
   }
 
   function mode(enabled) {
     active = enabled;
     root.visible = enabled;
-    if (!enabled) subtitles(-1);
+    if (!enabled) { subtitles(-1); viewerInteraction.update(elapsed); }
     updatePanelVisibility();
     document.body.classList.toggle('night-scene', enabled);
     status.hidden = picker.parentElement.hidden = replayButton.hidden = soundButton.hidden = !enabled;
@@ -318,6 +328,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     } else if (role === 'prop') {
       object = placeModel(gltf.scene, 'length', 0.72).pivot;
       prop.add(object);
+      viewerInteraction.setProp(object);
     } else {
       const actor = castMember(gltf, 1.72);
       const index = Number(role.at(-1)) - 1;
