@@ -50,12 +50,23 @@ const downloaded = await Promise.all(models.map(async ([name, id]) => {
           bytes.readUInt32LE(16) !== 0x4e4f534a) {
         throw new Error('download did not return a valid GLB 2.0 file');
       }
-      if (bytes.length > 25 * 1024 * 1024) throw new Error('asset exceeds the static host file limit');
       const metadata = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
       if (sourceId === animated?.[0] && !metadata.animations?.length) {
         throw new Error('the animated upload contains no animation clips');
       }
-      await writeFile(new URL(encodeURIComponent(name), directory), bytes);
+      const sliceSize = 12 * 1024 * 1024;
+      let manifestItem = name;
+      if (bytes.length > 25 * 1024 * 1024) {
+        const parts = [];
+        for (let start = 0; start < bytes.length; start += sliceSize) {
+          const part = name + '.part-' + parts.length;
+          await writeFile(new URL(encodeURIComponent(part), directory), bytes.subarray(start, start + sliceSize));
+          parts.push(part);
+        }
+        manifestItem = { name, parts };
+      } else {
+        await writeFile(new URL(encodeURIComponent(name), directory), bytes);
+      }
       if (sourceId === animated?.[0]) {
         console.log('Animated asset ' + name + ' clips: ' + JSON.stringify(
           metadata.animations.map((clip, index) => clip.name || 'Clip ' + (index + 1))));
@@ -63,7 +74,7 @@ const downloaded = await Promise.all(models.map(async ([name, id]) => {
       console.log('Bundled ' + name + ' (' + bytes.length + ' bytes, ' +
         (metadata.meshes?.length ?? 0) + ' meshes, ' + (metadata.animations?.length ?? 0) + ' clips, ' +
         (metadata.extensionsUsed ?? []).join(', ') + ')');
-      return name;
+      return manifestItem;
     } catch (error) {
       console.warn('AnonDrop ' + filename + ': ' + error.message);
     }
