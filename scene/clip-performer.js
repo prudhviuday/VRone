@@ -26,6 +26,7 @@ export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) 
   const approach = select(/walk|jog|approach/i);
   const retreat = select(/run|sprint|flee|escape/i);
   const borrowed = sharedWalk ? {clip: sharedWalk} : null;
+  const defeat = select(/^Death|knockout|knock.?down|collapse/i);
   const reaction = select(/react|hit|stagger|dizzy|fall|dodge|tumble/i);
   const combat = select(/fighting .*jab|punch|melee hook/i) ?? select(/kick/i) ??
     select(/attack|combat|block|strike|push/i) ??
@@ -90,6 +91,13 @@ export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) 
         time - 3.5 - index * 0.4, 1, Boolean(approach || borrowed || idle));
       else apply(idle ?? combat, time, 1, idle !== undefined);
       actor.mixer.update(0);
+    },
+    defeat(time) {
+      if (!defeat) return false;
+      for (const {action} of entries) action.setEffectiveWeight(0);
+      apply(defeat, time, 1, false);
+      actor.mixer.update(0);
+      return true;
     },
     dispose() {
       for (const {clip, action} of entries) {
