@@ -53,7 +53,6 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
   let currentTime = 0;
   let currentSession;
   let model;
-  let aimSource;
   const states = new Map();
 
   function stateFor(actor) {
@@ -109,7 +108,6 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
   function detach() {
     currentSession?.removeEventListener('select', select);
     currentSession = undefined;
-    aimSource = undefined;
     gunAnchor.visible = targetMarker.visible = hitGroup.visible = false;
   }
   function attach() {
@@ -125,8 +123,12 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
     setProp(object) {
       model?.removeFromParent();
       model = object.clone(true);
+      model.visible = true;
       model.rotation.y += Math.PI;
-      model.position.set(0, -0.03, -0.16);
+      model.position.set(0.015, -0.015, -0.21);
+      model.traverse(mesh => {
+        if (mesh.isMesh) mesh.frustumCulled = false;
+      });
       gunAnchor.add(model);
     },
     reset() {
@@ -153,18 +155,22 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
     update(time) {
       currentTime = time;
       gunAnchor.visible = targetMarker.visible = hitGroup.visible = false;
-      if (!xr.isPresenting || !model || !isPlaying()) return;
+      if (!xr.isPresenting || !model || !root.visible) return;
+      if (xr.getSession() !== currentSession) attach();
       const frame = xr.getFrame();
       const space = xr.getReferenceSpace();
       if (!frame || !space || !currentSession) return;
-      if (!aimSource || !Array.from(currentSession.inputSources).includes(aimSource)) {
-        aimSource = Array.from(currentSession.inputSources)
-          .find(source => source.handedness === 'right' && source.gamepad);
-      }
-      if (aimSource && setRay(frame, aimSource, space)) {
-        const grip = frame.getPose(aimSource.gripSpace ?? aimSource.targetRaySpace, space);
+      const source = Array.from(currentSession.inputSources).find(input =>
+        input.handedness === 'right' && !input.hand &&
+        (input.gripSpace || input.gamepad || input.targetRayMode === 'tracked-pointer'));
+      // Tracking the display prop and selecting targets are independent.
+      // Some devices report a grip pose before a target-ray pose, or the reverse.
+      if (source) {
+        const grip = (source.gripSpace && frame.getPose(source.gripSpace, space)) ??
+          frame.getPose(source.targetRaySpace, space);
         if (grip) {
           const {position, orientation} = grip.transform;
+          world.player.updateWorldMatrix(true, false);
           gunAnchor.position.set(position.x, position.y, position.z).applyMatrix4(world.player.matrixWorld);
           world.player.getWorldQuaternion(worldRotation);
           poseRotation.set(orientation.x, orientation.y, orientation.z, orientation.w);
@@ -174,14 +180,15 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
           gunAnchor.rotateX(kick * 0.081);
           gunAnchor.visible = true;
         }
-        const hovered = pick();
-        if (hovered) {
-          targetMarker.position.copy(hovered.object.position);
-          targetMarker.position.y += 1.98;
-          const camera = xr.getCamera();
-          camera.getWorldPosition(view);
-          targetMarker.lookAt(view);
-          targetMarker.visible = true;
+        if (isPlaying() && setRay(frame, source, space)) {
+          const hovered = pick();
+          if (hovered) {
+            targetMarker.position.copy(hovered.object.position);
+            targetMarker.position.y += 1.98;
+            xr.getCamera().getWorldPosition(view);
+            targetMarker.lookAt(view);
+            targetMarker.visible = true;
+          }
         }
       }
       const age = time - lastHitTime;
