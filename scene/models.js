@@ -1,5 +1,18 @@
-import { AnimationMixer, Box3, Group, Vector3 } from 'three';
+import { AnimationMixer, Box3, Group, LoadingManager, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import dracoWrapper from 'three/addons/libs/draco/gltf/draco_wasm_wrapper.js?url';
+import dracoWasm from 'three/addons/libs/draco/gltf/draco_decoder.wasm?url';
+
+const decoderFiles = new Map([
+  ['draco_wasm_wrapper.js', dracoWrapper],
+  ['draco_decoder.wasm', dracoWasm],
+]);
+const decoderManager = new LoadingManager();
+decoderManager.setURLModifier(url => decoderFiles.get(url) ?? url);
+const decoder = new DRACOLoader(decoderManager).setWorkerLimit(2);
+const loader = new GLTFLoader().setDRACOLoader(decoder);
 
 const filenames = new Map([
   ['car2-2.glb', 'car'],
@@ -12,7 +25,7 @@ export async function readSceneAsset(file) {
   const role = filenames.get(file.name.toLowerCase());
   if (!role) throw new Error('Unrecognized scene file: ' + file.name);
   const buffer = await file.arrayBuffer();
-  const gltf = await new GLTFLoader().parseAsync(buffer, '');
+  const gltf = await loader.parseAsync(buffer, '');
   return [role, gltf];
 }
 
