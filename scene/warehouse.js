@@ -1,7 +1,52 @@
 import {
-  BoxGeometry, Color, DirectionalLight, FogExp2, Group, HemisphereLight,
+  Box3, Vector3, LoadingManager, BoxGeometry, Color, DirectionalLight, FogExp2, Group, HemisphereLight,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight,
 } from 'three';
+
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+
+const assetRoot = 'https://raw.githubusercontent.com/prudhviuday/VRone/14d118133760d774886e1b80ba5efc3665c05ee4/warehouse-fbx-model-free/';
+
+export function loadWarehouseModel(root) {
+  const manager = new LoadingManager();
+  manager.setURLModifier(url => {
+    if (url.startsWith('blob:') || url.startsWith('data:') || url.endsWith('.fbx')) return url;
+    const filename = url.split(/[/\\]/).at(-1);
+    try {
+      return assetRoot + 'textures/' + encodeURIComponent(decodeURIComponent(filename));
+    } catch {
+      return assetRoot + 'textures/' + encodeURIComponent(filename);
+    }
+  });
+  const loader = new FBXLoader(manager);
+  loader.setResourcePath(assetRoot + 'textures/');
+  return loader.loadAsync(assetRoot + 'source/Warehouse.fbx').then(model => {
+    const bounds = new Box3().setFromObject(model);
+    const size = bounds.getSize(new Vector3());
+    if (!Number.isFinite(size.x) || Math.max(size.x, size.z) < 0.001) {
+      throw new Error('Warehouse model has no usable bounds');
+    }
+    const center = bounds.getCenter(new Vector3());
+    const offset = new Group();
+    offset.position.set(-center.x, -bounds.min.y, -center.z);
+    offset.add(model);
+    const oriented = new Group();
+    oriented.add(offset);
+    if (size.z > size.x) oriented.rotation.y = Math.PI / 2;
+    const placement = new Group();
+    const fitted = new Box3().setFromObject(oriented);
+    const scale = 36 / Math.max(size.x, size.z);
+    placement.scale.setScalar(scale);
+    placement.position.set(3, 0, -15.48 - fitted.max.z * scale);
+    placement.add(oriented);
+    root.add(placement);
+    const fallback = new Set(['Warehouse', 'Roof cap', 'Steel column', 'Clerestory',
+      'Loading shutter', 'Shutter seam', 'Dock lamp']);
+    root.children.forEach(object => {
+      if (fallback.has(object.name)) object.visible = false;
+    });
+  });
+}
 
 export function warehouseSet() {
   const root = new Group();
