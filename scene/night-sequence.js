@@ -162,7 +162,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       world.camera.position.lerp(chasePoint, 1 - Math.exp(-3 * delta));
       world.camera.lookAt(cameraPosition.copy(hero.object.position).add(chasePoint.set(0, 0.95, 0)));
     }
-    const {health, score, best, seconds, kills, wave, lives, restart} = survival.summary;
+    const {health, score, best, seconds, kills, wave, lives, gameOver} = survival.summary;
     healthTag.visible = true;
     healthTag.position.copy(hero.object.position);
     healthTag.position.y += health ? 2.0 : 0.45;
@@ -171,16 +171,17 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     meterFill.visible = health > 0;
     meterFill.scale.x = health / 100;
     meterFill.position.x = -0.39 * (1 - health / 100);
-    const line = restart ? 'Jailer is down. New round in ' + restart + 's.'
-      : 'Wave ' + wave + ' · ' + lives + ' lives left · ' + seconds + 's · ' + kills + ' knockdowns';
+    const line = gameOver
+      ? 'GAME OVER · Press Restart game on the VR panel.'
+      : 'Wave ' + wave + ' · ' + lives + ' enemy lives · ' + seconds + 's survived · ' + kills + ' knockdowns';
     const scoreLine = 'Score ' + score + ' / Best ' + best;
     const key = [line, scoreLine, health].join('|');
     if (key !== previousHud) {
       previousHud = key;
       healthBar.value = health;
       gameStatus.textContent = line + ' · ' + scoreLine;
-      panelStats?.setProperties({text: scoreLine + ' | Wave ' + wave + (restart ? ' | Restart in ' + restart + 's' : '')});
-      panelHealth?.setProperties({text: 'Jailer health ' + health + '%'});
+      panelStats?.setProperties({text: scoreLine + ' | ' + seconds + 's survived | ' + kills + ' KOs | Wave ' + wave + ' | ' + lives + ' enemy lives'});
+      panelHealth?.setProperties({text: gameOver ? 'Jailer defeated · 0% health' : 'Jailer health ' + health + '%'});
       panelHealthFill?.setProperties({width: health + '%'});
     }
   }
