@@ -166,7 +166,7 @@ moveViewer(0, false);
 assert(xrPlayer.position.lengthSq() === 0, 'Leaving XR restores the original origin');
 console.log('Verified open XR movement, right-stick snap turn, headset pivot and reset.');
 
-const { createViewerInteraction } = await import('../scene/viewer-interaction.js');
+const { createViewerInteraction, propKick } = await import('../scene/viewer-interaction.js');
 const interactiveRoot = new Group();
 const interactivePlayer = new Group();
 const rightSource = {handedness: 'right', gamepad: {}, targetRaySpace: {}};
@@ -197,22 +197,32 @@ const testXR = {
   getCamera: () => interactivePlayer,
   addEventListener() {},
 };
+const shotCues = [];
 const interactive = createViewerInteraction({
   renderer: {xr: testXR}, player: interactivePlayer,
-}, interactiveRoot, activeActors, () => true);
+}, interactiveRoot, activeActors, () => true, (...cue) => shotCues.push(cue));
 interactive.setProp(new Group());
 const select = inputSource => listeners.get('select')({inputSource, frame: testFrame});
 for (let hit = 0; hit < 4; hit++) select(leftSource);
 assert(!interactive.isDown(closeActor), 'Left trigger leaves arcade state unchanged');
+assert.equal(shotCues.length, 0);
 for (let hit = 0; hit < 3; hit++) select(rightSource);
 assert(!interactive.isDown(closeActor), 'Three hits leave the actor standing');
 select(rightSource);
 assert(interactive.isDown(closeActor), 'The fourth hit knocks down the nearest actor');
 assert(!interactive.isDown(farActor), 'The actor behind the hit stays active');
+assert.deepEqual(shotCues, [[true, false], [true, false], [true, false], [true, true]]);
 interactive.down(closeActor, 2);
 assert.equal(closeActor.object.rotation.x, -Math.PI / 2);
 interactive.down(closeActor, 12);
 assert.equal(closeActor.object.rotation.x, -Math.PI / 2, 'The down pose persists through the scene');
 interactive.reset();
 assert(!interactive.isDown(closeActor), 'Replay resets the arcade hit count');
-console.log('Verified right-trigger selection, four-hit defeat, persistent down pose and replay reset.');
+activeActors.clear();
+select(rightSource);
+assert.deepEqual(shotCues.at(-1), [false, false], 'A missed shot still produces a report');
+assert.equal(propKick(-0.01), 0);
+assert(Math.abs(propKick(0.022) - 1) < 1e-9);
+assert(propKick(0.08) < propKick(0.04));
+assert.equal(propKick(0.16), 0);
+console.log('Verified shot audio events, a quick returning prop kick, knockdowns and replay reset.');
