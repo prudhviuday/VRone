@@ -21,6 +21,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import projectOptions from 'virtual:iwsdk-project';
+import { installNightScene } from '../scene/night-sequence.js';
 import { CharacterTarget } from './character-component.js';
 import { CharacterSystem } from './character-system.js';
 import { createRehearsalClips } from './rehearsal.js';
@@ -209,7 +210,7 @@ function setupDesktopOrbit() {
   };
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (document.body.classList.contains('immersive')) return;
+    if (document.body.classList.contains('immersive') || document.body.classList.contains('night-scene')) return;
     if (event.button !== 0) return;
     pointerId = event.pointerId;
     lastX = event.clientX;
@@ -236,7 +237,7 @@ function setupDesktopOrbit() {
   canvas.addEventListener('pointercancel', endDrag);
 
   canvas.addEventListener('wheel', (event) => {
-    if (document.body.classList.contains('immersive')) return;
+    if (document.body.classList.contains('immersive') || document.body.classList.contains('night-scene')) return;
     distance = Math.max(2.0, Math.min(7.0, distance + event.deltaY * 0.003));
     updateCamera();
   }, { passive: true });
@@ -320,7 +321,13 @@ async function start() {
   try {
     setLoadingStatus('Loading Jailer…', 'Loading the original 11.6 MB GLB');
     world = await World.create(sceneContainer, projectOptions);
+    const initialObjects = new Set();
+    world.scene.traverse(object => initialObjects.add(object));
     createStudioEnvironment();
+    const studioObjects = [];
+    world.scene.traverse(object => {
+      if (!initialObjects.has(object) && initialObjects.has(object.parent)) studioObjects.push(object);
+    });
 
     const gltf = AssetManager.getGLTF('jailer');
     if (!gltf?.scene) throw new Error('Jailer-Rigged.glb did not load.');
@@ -348,6 +355,7 @@ async function start() {
 
     bindDesktopControls();
     setupDesktopOrbit();
+    installNightScene(world, gltf.scene, studioObjects, characterRoot);
     await detectXRSupport();
 
     setLoadingStatus(
