@@ -9,7 +9,11 @@
     "dev:status": "iwsdk dev status",
     "dev:down": "iwsdk dev down",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "assets:stage": "node scripts/fetch-stage-assets.mjs",
+    "prebuild": "npm run assets:stage",
+    "predev": "npm run assets:stage",
+    "predev:runtime": "npm run assets:stage"
   },
   "dependencies": {
     "@iwsdk/core": "1.0.1",
