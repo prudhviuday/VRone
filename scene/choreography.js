@@ -60,7 +60,7 @@ const exitMarks = [[14,-11],[13,-16],[-16,-12],[-15,-4.5]];
 export const heroMark = [-0.78, -8.78];
 export const pickupMark = [-1.46, -8.1];
 
-export function moveRowdy(object, index, time) {
+export function moveRowdy(object, index, time, hasWalk = false) {
   const [startX, startZ] = startMarks[index];
   const [fightX, fightZ] = fightMarks[index];
   const [exitX, exitZ] = exitMarks[index];
@@ -76,13 +76,13 @@ export function moveRowdy(object, index, time) {
   const moving = approach > 0 && approach < 1;
   const running = flee > 0 && flee < 1;
   const phase = time * (running ? 17 : 10) + index;
-  const gait = moving || running ? Math.abs(Math.sin(phase)) * (running ? 0.17 : 0.09) : 0;
+  const gait = !hasWalk && (moving || running) ? Math.abs(Math.sin(phase)) * (running ? 0.055 : 0.023) : 0;
   object.position.set(x + (exitX - x) * run, gait + Math.sin(stumble * Math.PI) * 0.23,
     z + (exitZ - z) * run);
   object.rotation.set(
     (running ? 0.16 : 0) - Math.sin(stumble * Math.PI) * 0.38,
     running ? Math.atan2(exitX - x, exitZ - z) : Math.atan2(heroMark[0] - x, heroMark[1] - z),
-    (moving || running ? Math.sin(phase) * 0.09 : 0) + Math.sin(stumble * Math.PI) * 0.18,
+    Math.sin(stumble * Math.PI) * 0.12,
   );
   object.visible = flee < 1;
 }
