@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VRone Character Studio</title>
+  <style>
+    :root{color-scheme:dark;font:15px system-ui,sans-serif;color:#f1eee8;background:#19201f}
+    *{box-sizing:border-box}body{margin:0}
+    main{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,320px)}
+    #scene{position:relative;min-height:50dvh;overflow:hidden;touch-action:none}
+    #scene canvas{display:block}aside{background:#151b1a;border-left:1px solid #39433e;padding:28px;display:grid;align-content:start;gap:16px}
+    h1{margin:0;font-family:Georgia,serif;font-weight:500;font-size:2rem}
+    p{margin:0;color:#b6c3bc;line-height:1.5}label{display:grid;gap:7px}
+    button,select,input::file-selector-button{font:inherit;padding:9px 11px;border:1px solid #53655c;border-radius:5px;background:#27332f;color:inherit}
+    button,select,input::file-selector-button{cursor:pointer}button:disabled,select:disabled{opacity:.55;cursor:default}
+    button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #b9e69b;outline-offset:3px}
+    .row{display:flex;gap:8px;flex-wrap:wrap}#vr:not(:disabled){background:#b9e69b;color:#192318;border-color:#b9e69b}
+    input[type=file]{max-width:100%;font-size:.86rem}small{color:#b6c3bc}
+    @media(max-width:690px){main{grid-template-columns:1fr;grid-template-rows:55dvh auto}aside{border-left:0;border-top:1px solid #39433e}}
+  </style>
+</head>
+<body>
+  <main>
+    <div id="scene" aria-label="Interactive full-body character viewport"></div>
+    <aside>
+      <h1>Character Studio</h1>
+      <p id="asset" role="status">Loading Jailer-Rigged.glb…</p>
+      <label>Animation <select id="clips" disabled><option>No clips loaded</option></select></label>
+      <div class="row"><button id="play" disabled>Play</button><button id="reset" disabled>Reset camera</button></div>
+      <label>Playback speed <span id="rate">1×</span><input id="speed" type="range" min=".25" max="2" step=".25" value="1"></label>
+      <label>Add animation GLBs <input id="imports" type="file" accept=".glb" multiple disabled></label>
+      <p id="import-status" role="status"></p>
+      <small>Drag to orbit. Scroll or pinch to zoom.</small>
+      <button id="vr" disabled>Enter VR</button>
+      <p id="xr-status" role="status">Checking immersive VR support…</p>
+    </aside>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
