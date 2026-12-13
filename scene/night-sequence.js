@@ -13,7 +13,7 @@ const cues = [9.7, 10.43, 11.16];
 const clamp = n => Math.max(0, Math.min(1, n));
 const ease = n => { const x = clamp(n); return x * x * (3 - 2 * x); };
 
-export function installNightScene(world, heroModel, studioObjects, heroRoot) {
+export function installNightScene(world, heroModel, studioObjects, heroRoot, spatialPanel) {
   const { root, target, fog, sky } = warehouseSet();
   world.scene.add(root);
   root.visible = false;
@@ -70,6 +70,13 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot) {
   let studioFog;
   let active = false;
   let elapsed = 0;
+  const updatePanelVisibility = () => {
+    if (spatialPanel?.isObject3D) {
+      spatialPanel.visible = !active || world.renderer.xr.isPresenting;
+    }
+  };
+  world.renderer.xr.addEventListener('sessionstart', updatePanelVisibility);
+  world.renderer.xr.addEventListener('sessionend', () => requestAnimationFrame(updatePanelVisibility));
   const savedCamera = { position: world.camera.position.clone(), quaternion: world.camera.quaternion.clone() };
 
   function animate(time) {
@@ -123,6 +130,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot) {
   function mode(enabled) {
     active = enabled;
     root.visible = enabled;
+    updatePanelVisibility();
     document.body.classList.toggle('night-scene', enabled);
     status.hidden = picker.parentElement.hidden = replayButton.hidden = !enabled;
     button.textContent = enabled ? 'Back to studio' : 'Night scene';
@@ -199,4 +207,9 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot) {
     }
   }
   world.registerSystem(NightTimeline);
+  if (new URLSearchParams(location.search).get('scene') === 'studio') {
+    button.textContent = 'Night scene';
+  } else {
+    mode(true);
+  }
 }
