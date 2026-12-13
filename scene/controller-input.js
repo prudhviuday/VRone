@@ -50,7 +50,6 @@ export function createControllerTracking(player) {
         levelDirection.set(0, 0, -1).applyQuaternion(playerRotation);
       }
       levelDirection.normalize();
-      localRight.crossVectors(levelDirection, worldUp).normalize();
       anchor.position.copy(propPoint).addScaledVector(levelDirection, -kick * 0.026);
       facing.lookAt(anchor.position, posePoint.copy(anchor.position).add(levelDirection), worldUp);
       anchor.quaternion.setFromRotationMatrix(facing);
