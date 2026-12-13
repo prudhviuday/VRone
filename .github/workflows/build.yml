@@ -19,6 +19,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Inspect the actor rig
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          const file = readFileSync('Jailer-Rigged.glb');
+          const gltf = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+          for (const skin of gltf.skins ?? []) {
+            const joints = new Set(skin.joints);
+            for (const id of joints) {
+              const node = gltf.nodes[id];
+              const parent = gltf.nodes.findIndex(candidate => candidate.children?.includes(id));
+              console.log(JSON.stringify({ id, parent, name: node.name, translation: node.translation, rotation: node.rotation, matrix: node.matrix }));
+            }
+          }
+          JS
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Build static WebXR app
