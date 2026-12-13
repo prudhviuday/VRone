@@ -16,7 +16,7 @@ import { loadPickupProfile } from './pickup-motion.js';
 import { createSceneAudio } from './scene-audio.js';
 import { clipPlayer } from './clip-performer.js';
 import { borrowWalk } from './shared-walk.js';
-import { createViewerInteraction } from './viewer-interaction.js';
+import { createViewerInteraction, propKick } from './viewer-interaction.js';
 import { createStorySubtitles, frameDialogue, openingDuration } from './warehouse-story.js';
 
 export function installNightScene(world, heroModel, studioObjects, heroRoot, spatialPanel) {
@@ -100,7 +100,8 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   let active = false;
   let requestedAssets = false;
   let elapsed = 0;
-  const viewerInteraction = createViewerInteraction(world, root, actors, () => active && !audition);
+  const viewerInteraction = createViewerInteraction(world, root, actors, () => active && !audition,
+    (hit, down) => audio.playerShot(hit, down));
   const updatePanelVisibility = () => {
     if (spatialPanel?.isObject3D) {
       spatialPanel.visible = !active;
@@ -184,6 +185,9 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     prop.lookAt(skyPoint);
     prop.translateZ(pickup * 0.13);
     const age = time - skyCue;
+    const kick = propKick(age);
+    prop.translateZ(-kick * 0.021);
+    prop.rotateX(-kick * 0.061);
     const cueActive = prop.visible && age >= 0;
     flare.visible = cueActive && age < 0.075;
     flare.position.set(0, 0.03, 0.37);
