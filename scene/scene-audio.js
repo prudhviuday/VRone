@@ -17,7 +17,7 @@ const cues = [
 ].sort((a, b) => a[0] - b[0]);
 
 function generate(context, kind) {
-  const duration = { shot: 0.32, whoosh: 0.22, 'rowdy-grunt': 0.28, 'rowdy-fall': 0.47 }[kind];
+  const duration = { shot: 0.32, whoosh: 0.22, 'rowdy-grunt': 0.28, 'rowdy-fall': 0.47, step: 0.18, contact: 0.13, pickup: 0.22, finale: 0.35 }[kind];
   const rate = context.sampleRate;
   const buffer = context.createBuffer(1, Math.round(rate * duration), rate);
   const data = buffer.getChannelData(0);
@@ -35,6 +35,10 @@ function generate(context, kind) {
       data[index] = (crack + body + 0.25 * lowNoise * Math.exp(-12 * time)) * Math.min(1, time * 3600);
     } else if (kind === 'whoosh') {
       data[index] = (0.21 * noise + 0.64 * lowNoise) * Math.sin(Math.PI * time / duration) ** 2;
+    } else if (kind === 'step' || kind === 'contact' || kind === 'pickup' || kind === 'finale') {
+      const envelope = Math.min(1, time * 900) * Math.exp(-5 * time / duration);
+      const body = Math.sin(2 * Math.PI * (kind === 'contact' ? 104 : 68) * time);
+      data[index] = envelope * (0.46 * lowNoise + 0.18 * noise + 0.32 * body);
     } else {
       phase += 2 * Math.PI * ((kind === 'rowdy-fall' ? 78 : 107) - 19 * time / duration) / rate;
       const voice = Math.sin(phase) + 0.43 * Math.sin(phase * 2) + 0.31 * Math.sin(phase * 5);
@@ -61,15 +65,16 @@ export function createSceneAudio(button, base) {
     if (!enabled) return;
     try {
       if (!context) {
-        context = new AudioContext();
+        context = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)();
         output = context.createGain();
         const limiter = context.createDynamicsCompressor();
         limiter.threshold.value = -12;
         limiter.ratio.value = 7;
         output.connect(limiter).connect(context.destination);
-        for (const name of ['shot', 'whoosh', 'rowdy-grunt', 'rowdy-fall']) clips.set(name, generate(context, name));
+        for (const name of ['shot', 'whoosh', 'rowdy-grunt', 'rowdy-fall', 'step', 'contact', 'pickup', 'finale']) clips.set(name, generate(context, name));
       }
       await context.resume();
+      if (context.state !== 'running') return;
       const load = async (name, extension) => {
         const response = await fetch(base + name + extension);
         if (!response.ok) throw new Error('Audio unavailable: ' + name);
@@ -92,13 +97,18 @@ export function createSceneAudio(button, base) {
     if (!enabled || context?.state !== 'running' || !clips.has(name)) return;
     const source = context.createBufferSource();
     const gain = context.createGain();
-    const stereo = context.createStereoPanner();
+    const stereo = context.createStereoPanner?.();
     source.buffer = clips.get(name);
     source.playbackRate.value = rate;
     gain.gain.value = volume;
-    stereo.pan.value = pan;
-    source.connect(gain).connect(stereo).connect(output);
-    source.onended = () => { source.disconnect(); gain.disconnect(); stereo.disconnect(); };
+    source.connect(gain);
+    if (stereo) {
+      stereo.pan.value = pan;
+      gain.connect(stereo).connect(output);
+    } else {
+      gain.connect(output);
+    }
+    source.onended = () => { source.disconnect(); gain.disconnect(); stereo?.disconnect(); };
     source.start(context.currentTime + delay);
   }
 
@@ -110,7 +120,9 @@ export function createSceneAudio(button, base) {
     enableForVR() { if (!explicitlyMuted) void setSound(true); },
     reset() { previous = 0; },
     playerShot(hit, down) {
-      if (enabled && context?.state === 'suspended') void context.resume().catch(() => {});
+      if (enabled && context && context.state !== 'running' && context.state !== 'closed') {
+        void context.resume().catch(() => {});
+      }
       play('shot', 0.62, 1.04, 0.16);
       play('shot', 0.12, 0.78, -0.42, 0.14);
       if (hit) {
