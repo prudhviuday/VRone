@@ -22,13 +22,18 @@ export function clipPlayer(actor, gltf, fallbackClip = null) {
     .filter(clip => clip.duration > 0 && clip.tracks.length)
     .map(clip => ({clip: inPlace(clip, gltf.scene)}));
   const select = pattern => actions.find(({clip}) => pattern.test(clip.name));
-  const idle = select(/idle|stance|stand/i);
+  const idle = select(/fighting idle/i) ?? select(/idle|stance|stand/i);
   const approach = select(/walk|jog|approach/i);
   const retreat = select(/run|sprint|flee|escape/i);
-  const reaction = select(/react|hit|stagger|fall|dodge/i);
-  const combat = select(/fight|attack|punch|kick|combat|block|strike/i) ??
+  const reaction = select(/react|hit|stagger|fall|dodge|tumble/i);
+  const combat = select(/jab|punch|melee hook|kick/i) ??
+    select(/attack|combat|block|strike|push/i) ??
     actions.find(action => ![idle, approach, retreat, reaction].includes(action)) ??
     actions[0];
+  const heroAttacks = [
+    select(/^Punch Cross$/i), select(/^Melee Hook$/i),
+    select(/^Fighting Left Jab$/i), select(/^Fighting Right Jab$/i),
+  ];
   const fallback = fallbackClip ? {clip: fallbackClip} : null;
   const entries = fallback ? [...actions, fallback] : actions;
 
@@ -47,10 +52,14 @@ export function clipPlayer(actor, gltf, fallbackClip = null) {
   }
   return {
     count: actions.length,
-    hero(time, weight, localTime) {
+    hero(time, weight, strikeIndex, progress) {
       for (const {action} of entries) action.setEffectiveWeight(0);
-      if (fallback) apply(fallback, time, combat ? 1 - weight : 1, false);
-      if (combat) apply(combat, localTime, fallback ? weight : 1, false);
+      const attack = heroAttacks[strikeIndex] ?? combat;
+      if (fallback) apply(fallback, time, attack ? 1 - weight : 1, false);
+      if (attack) {
+        const localTime = fallback ? progress * attack.clip.duration : time;
+        apply(attack, localTime, fallback ? weight : 1, !fallback);
+      }
       actor.mixer.update(0);
     },
     rowdy(time, hit, exit) {
