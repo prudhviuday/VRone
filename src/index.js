@@ -159,10 +159,10 @@ function fitCharacterToHumanScale(model) {
   return placement;
 }
 
-function bindCharacterControls(panel) {
+function bindCharacterControls(panel, enterVR) {
   const byId = (id) => panel.requireElementById(id);
 
-  byId('xr-button').addEventListener('click', () => world.launchXR());
+  byId('xr-button').addEventListener('click', enterVR);
   byId('exit-button').addEventListener('click', () => world.exitXR());
   byId('play-button').addEventListener('click', () => {
     if (!togglePlayback()) notify('This GLB has no animation clips yet.');
@@ -351,11 +351,16 @@ async function start() {
     world.registerSystem(CharacterSystem);
 
     const panel = world.requireSceneObject('studio-panel');
-    if (panel) bindCharacterControls(panel);
 
     bindDesktopControls();
     setupDesktopOrbit();
-    installNightScene(world, gltf.scene, studioObjects, characterRoot, panel);
+    const nightScene = installNightScene(world, gltf.scene, studioObjects, characterRoot, panel);
+    function enterVR() {
+      nightScene.enableSoundForVR();
+      world.launchXR();
+    }
+    $('enter-vr-button').addEventListener('click', enterVR);
+    if (panel) bindCharacterControls(panel, enterVR);
     await detectXRSupport();
 
     setLoadingStatus(
