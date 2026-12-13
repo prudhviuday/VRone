@@ -18,34 +18,41 @@ await Promise.all(maps.map(async name => {
   console.log('Downloaded CC0 ' + name + ' (' + data.length + ' bytes)');
 }));
 
-const album = [
-  ['Gun M416.glb', 'nv6xhpz6'], ['car2-2.glb', 'bbvg7syh'],
-  ['rowdy1.glb', 'cqr989bq'], ['rowdy2.glb', '2yk7r5m6'],
-  ['rowdy3.glb', '6jwq5ezm'], ['rowdy4.glb', 'nm5xyumh'],
+const models = [
+  ['Gun M416.glb', 'e3yyvc2ognc3s2icpuvq'],
+  ['car2-2.glb', '4nafltmdd4k4rq6lxsvq'],
+  ['rowdy1.glb', 'r735iifpzsfgwc6ap6kq'],
+  ['rowdy2.glb', 'hzsdkwjdqbipiivhjefq'],
+  ['rowdy3.glb', 'av2mxtsgsnh3jbfepwka'],
+  ['rowdy4.glb', 'irkpxk6lvmf2mn4dvdpa'],
 ];
-const origin = 'https://savedly.net';
-const available = [];
-for (const [name, id] of album) {
-  try {
-    const page = await fetch(origin + '/f/' + id, { signal: AbortSignal.timeout(8_000) });
-    if (!page.ok) throw new Error('share page HTTP ' + page.status);
-    const html = await page.text();
-    const prefix = '/api/download/' + id;
-    const candidate = html.match(new RegExp(prefix + '[?]t=[0-9]+[.][A-Za-z0-9_-]+'))?.[0];
-    if (!candidate) throw new Error('share page did not expose a direct download URL');
-    const response = await fetch(origin + candidate, { signal: AbortSignal.timeout(25_000) });
-    if (!response.ok) throw new Error('download HTTP ' + response.status);
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length < 20 || bytes.toString('ascii', 0, 4) !== 'glTF' ||
-        bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length) {
-      throw new Error('download did not return a valid GLB 2.0 file');
+
+const downloaded = await Promise.all(models.map(async ([name, id]) => {
+  const candidates = name === 'rowdy3.glb' ? [name, 'rodwy3.glb'] : [name];
+  for (const filename of candidates) {
+    try {
+      const url = 'https://anondrop.net/' + id + '/' + encodeURIComponent(filename) + '?download=true';
+      const response = await fetch(url, { signal: AbortSignal.timeout(40_000) });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length < 20 || bytes.toString('ascii', 0, 4) !== 'glTF' ||
+          bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length ||
+          bytes.readUInt32LE(16) !== 0x4e4f534a) {
+        throw new Error('download did not return a valid GLB 2.0 file');
+      }
+      if (bytes.length > 25 * 1024 * 1024) throw new Error('asset exceeds the static host file limit');
+      const metadata = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+      await writeFile(new URL(encodeURIComponent(name), directory), bytes);
+      console.log('Bundled ' + name + ' (' + bytes.length + ' bytes, ' +
+        (metadata.meshes?.length ?? 0) + ' meshes, ' + (metadata.animations?.length ?? 0) + ' clips, ' +
+        (metadata.extensionsUsed ?? []).join(', ') + ')');
+      return name;
+    } catch (error) {
+      console.warn('AnonDrop ' + filename + ': ' + error.message);
     }
-    if (bytes.length >= 25 * 1024 * 1024) throw new Error('asset exceeds the static host file limit');
-    await writeFile(new URL(encodeURIComponent(name), directory), bytes);
-    available.push(name);
-    console.log('Bundled ' + name + ' (' + bytes.length + ' bytes)');
-  } catch (error) {
-    console.warn('Savedly ' + name + ': ' + error.message);
   }
-}
+  return null;
+}));
+const available = downloaded.filter(Boolean);
 await writeFile(new URL('scene-assets.json', directory), JSON.stringify(available) + '\n');
+console.log('Bundled ' + available.length + ' / ' + models.length + ' scene GLBs');
