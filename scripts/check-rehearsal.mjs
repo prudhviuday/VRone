@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AnimationMixer, Bone, Group, Matrix4, PerspectiveCamera, Vector3 } from 'three';
+import { AnimationMixer, Bone, Group, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { createRehearsalClips } from '../src/rehearsal.js';
 
 // Load the original GLB's node graph without decoding textures or rendering.
