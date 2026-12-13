@@ -13,6 +13,11 @@
     <header class="topbar">
       <div class="brand"><span class="brand-mark">V</span><span>VRONE <small>CHARACTER STUDIO</small></span></div>
       <div id="device-status" class="device-status">DESKTOP PREVIEW</div>
+      <nav class="scene-actions" aria-label="Scene controls">
+        <button id="night-toggle" class="button button-secondary" disabled>Loading scene…</button>
+        <button id="night-replay" class="button button-secondary" hidden>Replay scene</button>
+        <button id="enter-vr-button" class="button button-vr">Enter VR</button>
+      </nav>
     </header>
 
     <aside class="studio-panel">
@@ -46,9 +51,6 @@
 
       <div class="button-row lower-actions">
         <button id="reset-button" class="button button-secondary">Reset position</button>
-        <button id="night-toggle" class="button button-secondary" disabled>Night scene</button>
-        <button id="night-replay" class="button button-secondary" hidden>Replay scene</button>
-        <button id="enter-vr-button" class="button button-vr">Enter VR</button>
       </div>
 
       <div class="hint footer-hint">Desktop: drag to orbit · scroll to zoom<br />Quest 2: use the Touch controllers to select animations and move the character.</div>
@@ -60,6 +62,8 @@
       <p id="night-status" role="status" hidden>0 / 6 scene GLBs loaded. Add the originals from the shared album.</p>
     </section>
     <style>
+      .scene-actions {display:flex;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;pointer-events:auto}
+      body.night-scene .studio-panel, body.night-scene .desktop-hint {display:none}
       body:not(.night-scene) .night-media, [hidden] { display: none !important; }
     </style>
     <script type="module" src="/src/index.js"></script>
