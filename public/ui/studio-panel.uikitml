@@ -6,7 +6,10 @@
   .panel-content {
     flex-direction: column;
     gap: 8px;
-    padding: 20px 22px 12px 22px;
+    padding-top: 20px;
+    padding-right: 22px;
+    padding-bottom: 12px;
+    padding-left: 22px;
   }
   .eyebrow {
     color: #d0ad64;
