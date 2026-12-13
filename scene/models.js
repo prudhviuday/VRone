@@ -19,6 +19,8 @@ const filenames = new Map([
   ['gun m416.glb', 'prop'],
   ['rowdy1.glb', 'rowdy1'], ['rowdy2.glb', 'rowdy2'],
   ['rowdy3.glb', 'rowdy3'], ['rowdy4.glb', 'rowdy4'],
+  ['rowdy1-animated.glb', 'rowdy1'], ['rowdy3-animated.glb', 'rowdy3'],
+  ['hero-animated.glb', 'hero'],
 ]);
 
 export async function readSceneAsset(file) {
