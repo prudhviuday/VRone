@@ -21,7 +21,7 @@ export function createExitPanelDock(world, panel) {
     panel.visible = !inWarehouse || docked;
     if (compact !== docked) {
       compact = docked;
-      for (const id of controls) panel.findElementById?.(id)?.setProperties({display: compact ? 'none' : 'flex'});
+      for (const id of controls) panel.requireElementById?.(id)?.setProperties({display: compact ? 'none' : 'flex'});
       if (compact) panel.scale.copy(original.scale).multiplyScalar(0.82);
       else {
         panel.position.copy(original.position);
