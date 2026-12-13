@@ -322,8 +322,9 @@ async function start() {
     setLoadingStatus('Loading Jailer…', 'Loading the original 11.6 MB GLB');
     world = await World.create(sceneContainer, projectOptions);
     // Leave GPU headroom in immersive mode while maintaining the desktop view.
-    world.renderer.xr.setFramebufferScaleFactor(0.85);
-    world.renderer.xr.setFoveation(0.45);
+    world.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    world.renderer.xr.setFramebufferScaleFactor(0.78);
+    world.renderer.xr.setFoveation(0.7);
     const initialObjects = new Set();
     world.scene.traverse(object => initialObjects.add(object));
     createStudioEnvironment();
