@@ -65,7 +65,7 @@ export function playClip(index) {
   nextAction.reset();
   nextAction.enabled = true;
   nextAction.paused = false;
-  nextAction.setEffectiveTimeScale(speed);
+  nextAction.setEffectiveTimeScale(1);
   nextAction.setEffectiveWeight(1);
   nextAction.play();
 
@@ -99,7 +99,6 @@ export function previousClip() {
 export function setPlaybackSpeed(value) {
   speed = Math.min(1.5, Math.max(0.25, Number(value) || 1));
   if (mixer) mixer.timeScale = speed;
-  if (activeAction) activeAction.setEffectiveTimeScale(speed);
   publish();
 }
 
