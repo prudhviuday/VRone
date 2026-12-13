@@ -202,7 +202,11 @@ const interactive = createViewerInteraction({
   renderer: {xr: testXR}, player: interactivePlayer,
 }, interactiveRoot, activeActors, () => true, (...cue) => shotCues.push(cue));
 interactive.setProp(new Group());
-const select = inputSource => listeners.get('select')({inputSource, frame: testFrame});
+let eventTime = 0;
+const select = inputSource => {
+  eventTime += 210;
+  listeners.get('select')({type: 'select', timeStamp: eventTime, inputSource, frame: testFrame});
+};
 for (let hit = 0; hit < 4; hit++) select(leftSource);
 assert(!interactive.isDown(closeActor), 'Left trigger leaves arcade state unchanged');
 assert.equal(shotCues.length, 0);
@@ -264,3 +268,24 @@ assert(!exitPanel.visible && exitPanel.position.equals(originalPanelPosition));
 dock(false);
 assert(exitPanel.visible && panelControls.get('play-button') === 'flex');
 console.log('Verified right-hand M416 visibility and the restored right-side Exit VR panel.');
+
+const { createControllerTracking, createTriggerGate } = await import('../scene/controller-input.js');
+const gate = createTriggerGate();
+assert(gate.poll({value: 0.9}, 1), 'The right primary trigger fires on the first press');
+assert(!gate.event(1.02), 'The native event and button press count as one shot');
+assert(!gate.poll({pressed: true}, 1.4), 'Holding the trigger does not repeat a shot');
+assert(!gate.poll({value: 0}, 1.5));
+assert(gate.poll({value: 0.85}, 1.67), 'Releasing and pressing fires again');
+
+const aiming = createControllerTracking(new Group());
+const pitched = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 3);
+const tiltedFrame = {getPose: () => ({transform: {
+  position: {x: 0.1, y: 1.3, z: 0}, orientation: pitched,
+}})};
+assert(aiming.read(tiltedFrame, rightSource, {}));
+const visual = new Group();
+aiming.placeProp(visual, 0);
+const forward = new Vector3(0, 0, -1).applyQuaternion(visual.quaternion);
+assert(forward.y < 0.32 && forward.z < -0.85, 'A high grip angle does not point the displayed prop at the ceiling');
+assert(panelControls.get('warehouse-panel-copy') === 'none', 'The warehouse card is hidden again after VR');
+console.log('Verified right-trigger edge detection, native-event deduplication and level prop presentation.');
