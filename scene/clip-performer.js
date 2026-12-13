@@ -31,10 +31,14 @@ export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) 
     select(/attack|combat|block|strike|push/i) ??
     actions.find(action => ![idle, approach, retreat, reaction].includes(action)) ??
     actions[0];
-  const heroAttacks = [
-    select(/^Punch Cross$/i), select(/^Melee Hook$/i),
-    select(/^Fighting Left Jab$/i), select(/^Fighting Right Jab$/i),
+  const heroBeats = [
+    select(/^Punch Jab$/i),
+    select(/^Dodge right$/i),
+    select(/^Kick Breach$/i),
+    select(/^Attack Ground Pound$/i),
   ];
+  const heroRest = idle ?? select(/defend|guard|stance/i);
+  const rowdyGuard = select(/^Defend$/i) ?? idle;
   const fallback = fallbackClip ? {clip: fallbackClip} : null;
   const entries = [...actions, ...[fallback, borrowed].filter(Boolean)];
 
@@ -68,12 +72,10 @@ export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) 
     },
     hero(time, weight, strikeIndex, progress) {
       for (const {action} of entries) action.setEffectiveWeight(0);
-      const attack = heroAttacks[strikeIndex] ?? combat;
-      if (fallback) apply(fallback, time, attack ? 1 - weight : 1, false);
-      if (attack) {
-        const localTime = fallback ? progress * attack.clip.duration : time;
-        apply(attack, localTime, fallback ? weight : 1, !fallback);
-      }
+      const beat = heroBeats[strikeIndex];
+      const base = fallback ?? heroRest;
+      if (base) apply(base, time, beat ? 1 - weight : 1, !fallback);
+      if (beat) apply(beat, progress * beat.clip.duration, base ? weight : 1, false);
       actor.mixer.update(0);
     },
     rowdy(time, hit, exit, index = 0) {
@@ -81,8 +83,9 @@ export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) 
       if (time >= exit) apply(retreat ?? approach ?? borrowed ?? idle ?? reaction ?? combat,
         (time - exit) * (retreat ? 1 : 1.72), 1, Boolean(retreat || approach || borrowed || idle));
       else if (time >= hit && reaction) apply(reaction, time - hit, 1, false);
-      else if (time >= hit) apply(idle ?? combat, combat?.clip.duration ?? 0, 1, false);
-      else if (time >= hit - 1.15) apply(combat ?? approach ?? idle, time - hit + 1.15, 1, false);
+      else if (time >= hit) apply(rowdyGuard ?? combat, time - hit, 1, Boolean(rowdyGuard));
+      else if (time >= hit - 1.05) apply(index === 0 ? (rowdyGuard ?? combat) : (combat ?? rowdyGuard),
+        time - hit + 1.05, 1, false);
       else if (time >= 3.5 + index * 0.4) apply(approach ?? borrowed ?? idle ?? combat,
         time - 3.5 - index * 0.4, 1, Boolean(approach || borrowed || idle));
       else apply(idle ?? combat, time, 1, idle !== undefined);
