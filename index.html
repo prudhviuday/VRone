@@ -46,6 +46,8 @@
 
       <div class="button-row lower-actions">
         <button id="reset-button" class="button button-secondary">Reset position</button>
+        <button id="night-toggle" class="button button-secondary" disabled>Night scene</button>
+        <button id="night-replay" class="button button-secondary" hidden>Replay scene</button>
         <button id="enter-vr-button" class="button button-vr">Enter VR</button>
       </div>
 
@@ -53,6 +55,13 @@
     </aside>
 
     <div id="toast" role="status" aria-live="polite"></div>
+    <section class="night-media" aria-label="Night scene assets" style="position:fixed;left:1rem;bottom:1rem;z-index:10;color:#fff;background:#101728;padding:.65rem;border-radius:.4rem">
+      <label hidden>Load the six scene GLBs <input id="night-assets" type="file" accept=".glb" multiple></label>
+      <p id="night-status" role="status" hidden>0 / 6 scene GLBs loaded. Add the originals from the shared album.</p>
+    </section>
+    <style>
+      body:not(.night-scene) .night-media, [hidden] { display: none !important; }
+    </style>
     <script type="module" src="/src/index.js"></script>
   </body>
 </html>
