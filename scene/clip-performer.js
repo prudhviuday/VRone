@@ -17,7 +17,7 @@ export function inPlace(clip, root) {
   return new AnimationClip(clip.name, clip.duration, tracks);
 }
 
-export function clipPlayer(actor, gltf, fallbackClip = null) {
+export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) {
   const actions = (gltf.animations ?? [])
     .filter(clip => clip.duration > 0 && clip.tracks.length)
     .map(clip => ({clip: inPlace(clip, gltf.scene)}));
@@ -25,6 +25,7 @@ export function clipPlayer(actor, gltf, fallbackClip = null) {
   const idle = select(/fighting idle/i) ?? select(/idle|stance|stand/i);
   const approach = select(/walk|jog|approach/i);
   const retreat = select(/run|sprint|flee|escape/i);
+  const borrowed = sharedWalk ? {clip: sharedWalk} : null;
   const reaction = select(/react|hit|stagger|dizzy|fall|dodge|tumble/i);
   const combat = select(/fighting .*jab|punch|melee hook/i) ?? select(/kick/i) ??
     select(/attack|combat|block|strike|push/i) ??
@@ -35,7 +36,7 @@ export function clipPlayer(actor, gltf, fallbackClip = null) {
     select(/^Fighting Left Jab$/i), select(/^Fighting Right Jab$/i),
   ];
   const fallback = fallbackClip ? {clip: fallbackClip} : null;
-  const entries = fallback ? [...actions, fallback] : actions;
+  const entries = [...actions, ...[fallback, borrowed].filter(Boolean)];
 
   for (const entry of entries) {
     entry.action = actor.mixer.clipAction(entry.clip).setLoop(LoopOnce, 1);
@@ -52,6 +53,19 @@ export function clipPlayer(actor, gltf, fallbackClip = null) {
   }
   return {
     count: actions.length,
+    clips: actions.map(({clip}, index) => ({index, name: clip.name || 'Clip ' + (index + 1)})),
+    hasWalk: Boolean(approach || borrowed),
+    preview(index, time) {
+      for (const {action} of entries) action.setEffectiveWeight(0);
+      apply(actions[index], time, 1, true);
+      actor.mixer.update(0);
+    },
+    dialogue(time, speaking) {
+      for (const {action} of entries) action.setEffectiveWeight(0);
+      const pose = idle ?? fallback ?? combat;
+      apply(pose, pose === fallback ? 0 : time * (speaking ? 1 : 0.65), 1, pose !== fallback && !!idle);
+      actor.mixer.update(0);
+    },
     hero(time, weight, strikeIndex, progress) {
       for (const {action} of entries) action.setEffectiveWeight(0);
       const attack = heroAttacks[strikeIndex] ?? combat;
@@ -62,13 +76,15 @@ export function clipPlayer(actor, gltf, fallbackClip = null) {
       }
       actor.mixer.update(0);
     },
-    rowdy(time, hit, exit) {
+    rowdy(time, hit, exit, index = 0) {
       for (const {action} of entries) action.setEffectiveWeight(0);
-      if (time >= exit) apply(retreat ?? approach ?? idle ?? combat, time - exit, 1, true);
+      if (time >= exit) apply(retreat ?? approach ?? borrowed ?? idle ?? reaction ?? combat,
+        (time - exit) * (retreat ? 1 : 1.72), 1, Boolean(retreat || approach || borrowed || idle));
       else if (time >= hit && reaction) apply(reaction, time - hit, 1, false);
       else if (time >= hit) apply(idle ?? combat, combat?.clip.duration ?? 0, 1, false);
       else if (time >= hit - 1.15) apply(combat ?? approach ?? idle, time - hit + 1.15, 1, false);
-      else if (time >= 3.5) apply(approach ?? idle ?? combat, time - 3.5, 1, true);
+      else if (time >= 3.5 + index * 0.4) apply(approach ?? borrowed ?? idle ?? combat,
+        time - 3.5 - index * 0.4, 1, Boolean(approach || borrowed || idle));
       else apply(idle ?? combat, time, 1, idle !== undefined);
       actor.mixer.update(0);
     },
