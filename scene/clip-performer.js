@@ -25,8 +25,8 @@ export function clipPlayer(actor, gltf, fallbackClip = null) {
   const idle = select(/fighting idle/i) ?? select(/idle|stance|stand/i);
   const approach = select(/walk|jog|approach/i);
   const retreat = select(/run|sprint|flee|escape/i);
-  const reaction = select(/react|hit|stagger|fall|dodge|tumble/i);
-  const combat = select(/jab|punch|melee hook|kick/i) ??
+  const reaction = select(/react|hit|stagger|dizzy|fall|dodge|tumble/i);
+  const combat = select(/fighting .*jab|punch|melee hook/i) ?? select(/kick/i) ??
     select(/attack|combat|block|strike|push/i) ??
     actions.find(action => ![idle, approach, retreat, reaction].includes(action)) ??
     actions[0];
