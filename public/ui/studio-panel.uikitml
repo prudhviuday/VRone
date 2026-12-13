@@ -1,6 +1,8 @@
 <style>
   .panel-root {
     width: 390px;
+    background-color: #18212b;
+    border-radius: 14px;
     flex-direction: column;
   }
   .panel-content {
@@ -41,6 +43,11 @@
     <div class="eyebrow">VRONE · CHARACTER STUDIO</div>
     <div class="heading">Jailer</div>
     <div class="description">Select a control to play, change or reset the character animation.</div>
+  </div>
+  <div id="warehouse-panel-copy" class="panel-content" style="display: none">
+    <div class="eyebrow">VRONE</div>
+    <div class="heading">Warehouse</div>
+    <div class="description">Return to the desktop view.</div>
   </div>
   <Button id="xr-button" class="button">Enter VR</Button>
   <Button id="exit-button" class="button" style="display: none">Exit VR</Button>
