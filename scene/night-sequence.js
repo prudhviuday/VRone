@@ -101,11 +101,9 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   let elapsed = 0;
   const updatePanelVisibility = () => {
     if (spatialPanel?.isObject3D) {
-      spatialPanel.visible = !active || world.renderer.xr.isPresenting;
+      spatialPanel.visible = !active;
     }
   };
-  world.renderer.xr.addEventListener('sessionstart', updatePanelVisibility);
-  world.renderer.xr.addEventListener('sessionend', () => requestAnimationFrame(updatePanelVisibility));
   const savedCamera = { position: world.camera.position.clone(), quaternion: world.camera.quaternion.clone() };
 
   function animate(storyTime) {
