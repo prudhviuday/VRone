@@ -2,16 +2,8 @@ import { defineConfig } from 'vite';
 import { iwsdkDev } from '@iwsdk/vite-plugin-dev';
 
 export default defineConfig({
-  plugins: [
-    iwsdkDev({
-      emulator: {
-        device: 'metaQuest2',
-        activation: 'localhost',
-        injectOnBuild: false,
-      },
-      ai: { mode: 'agent' },
-    }),
-  ],
+  // The Quest 2 emulator is configured in iwsdk.config.json.
+  plugins: [iwsdkDev()],
   server: {
     host: '0.0.0.0',
     port: 8081,
