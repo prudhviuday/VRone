@@ -14,6 +14,7 @@ import {
 import { createViewerAvatar } from './viewer-avatar.js';
 import { loadPickupProfile } from './pickup-motion.js';
 import { createSceneAudio } from './scene-audio.js';
+import { clipPlayer } from './clip-performer.js';
 
 export function installNightScene(world, heroModel, studioObjects, heroRoot, spatialPanel) {
   const { root, fog, sky } = warehouseSet();
@@ -22,18 +23,28 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   const car = new Group();
   const prop = new Group();
   root.add(car, prop);
-  const hero = castMember({ scene: clone(heroModel), animations: [] }, 1.72);
-  hero.object.position.set(heroMark[0], 0, heroMark[1]);
-  hero.object.rotation.y = 0.34;
-  let heroClip = createRehearsalClips(hero.object, heroFight)[0];
+  let heroSource = { scene: clone(heroModel), animations: [] };
+  let hero = castMember(heroSource, 1.72);
   let heroHand;
   let supportHand;
-  hero.object.traverse(object => {
-    if (object.isBone && /RightHand$/i.test(object.name)) heroHand = object;
-    if (object.isBone && /LeftHand$/i.test(object.name)) supportHand = object;
-  });
+  let heroMotion;
+  let pickupProfile;
   const updateViewerAvatar = createViewerAvatar(world);
-  if (heroClip) hero.mixer.clipAction(heroClip).play();
+
+  function prepareHero() {
+    hero.mixer.stopAllAction();
+    heroHand = supportHand = undefined;
+    hero.object.traverse(object => {
+      if (object.isBone && /RightHand$/i.test(object.name)) heroHand = object;
+      if (object.isBone && /LeftHand$/i.test(object.name)) supportHand = object;
+    });
+    const performance = pickupProfile ? withPickupProfile(pickupProfile) : heroFight;
+    const fallback = createRehearsalClips(hero.object, performance)[0];
+    heroMotion?.dispose();
+    heroMotion = clipPlayer(hero, heroSource, fallback);
+  }
+
+  prepareHero();
   root.add(hero.object);
 
   const route = new CatmullRomCurve3([
@@ -112,10 +123,14 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       0, heroMark[1] + (pickupMark[1] - heroMark[1] - 0.25) * towardPickup,
     );
     hero.object.rotation.y = turn * (1 - towardPickup) - 0.24 * towardPickup;
-    hero.mixer.setTime(time);
+    const strike = strikes.find(at => time >= at - 0.91 && time <= at + 0.65);
+    const combatWeight = strike === undefined ? 0
+      : ease((time - strike + 0.91) / 0.26) * (1 - ease((time - strike - 0.30) / 0.35));
+    heroMotion.hero(time, combatWeight, strike === undefined ? 0 : time - strike + 0.91);
     for (const [role, actor] of actors) {
-      moveRowdy(actor.object, Number(role.at(-1)) - 1, time);
-      actor.mixer.setTime(time);
+      const index = Number(role.at(-1)) - 1;
+      moveRowdy(actor.object, index, time);
+      actor.motion.rowdy(time, strikes[index], skyCue + 0.2 + index * 0.16);
     }
 
     prop.visible = assets.has('prop');
@@ -161,8 +176,6 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   function replay() {
     elapsed = 0;
     audio.reset();
-    hero.mixer.setTime(0);
-    for (const actor of actors.values()) actor.mixer.setTime(0);
     animate(0);
   }
 
@@ -189,16 +202,14 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       replay();
       if (!requestedAssets) {
         requestedAssets = true;
-        loadWarehouseModel(root).catch(error => console.warn('Using procedural warehouse:', error));
+        loadWarehouseModel(root).catch(error => {
+          console.warn('Warehouse model unavailable:', error);
+          document.getElementById('warehouse-status').hidden = false;
+        });
         void loadBundledAssets();
         loadPickupProfile(assetBase).then(profile => {
-          hero.mixer.stopAllAction();
-          const clip = createRehearsalClips(hero.object, withPickupProfile(profile))[0];
-          if (clip) {
-            if (heroClip) hero.mixer.uncacheClip(heroClip);
-            heroClip = clip;
-          }
-          if (heroClip) hero.mixer.clipAction(heroClip).play();
+          pickupProfile = profile;
+          prepareHero();
         }).catch(error => console.warn('Using authored pickup timing:', error));
       }
     } else {
@@ -217,6 +228,16 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   replayButton.onclick = replay;
   function installAsset(role, gltf) {
     let object;
+    if (role === 'hero') {
+      const replacement = castMember(gltf, 1.72);
+      hero.object.removeFromParent();
+      heroSource = gltf;
+      hero = replacement;
+      prepareHero();
+      root.add(replacement.object);
+      assets.set(role, replacement.object);
+      return;
+    }
     if (role === 'car') {
       object = placeModel(gltf.scene, 'length', 4.65).pivot;
       car.add(object);
@@ -228,6 +249,9 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       const index = Number(role.at(-1)) - 1;
       actor.object.position.set(4.1 + index * 0.86, 0, -12.15 - (index % 2) * 0.75);
       actor.object.rotation.y = -0.65;
+      actor.mixer.stopAllAction();
+      actor.motion = clipPlayer(actor, gltf);
+      actors.get(role)?.motion.dispose();
       actors.set(role, actor);
       object = actor.object;
       root.add(object);
@@ -248,8 +272,11 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
           errors.push(file.name + ': ' + error.message);
         }
       }
-      status.textContent = assets.size + ' / 6 scene GLBs loaded.' +
-        (assets.size < 6 ? ' You can select any missing originals.' : '') +
+      const animatedCast = Number(heroMotion.count > 0) +
+        [...actors.values()].filter(actor => actor.motion.count > 0).length;
+      status.textContent = assets.size + ' / 7 scene GLBs loaded · ' + animatedCast +
+        ' cast models with embedded motion.' +
+        (assets.size < 7 ? ' You can select any missing originals.' : '') +
         (errors.length ? ' ' + errors.join(' · ') : '');
       if (active && files.length) replay();
     } finally {
