@@ -46,7 +46,13 @@ export function loadWarehouseModel(root) {
     model.traverse(object => {
       if (!object.isMesh || !object.material) return;
       const materials = Array.isArray(object.material) ? object.material : [object.material];
-      for (const material of materials) material.side = DoubleSide;
+      for (const material of materials) {
+        material.side = DoubleSide;
+        if (material.emissive?.getHex() === 0) {
+          material.emissive.setHex(0x46576f);
+          material.emissiveIntensity = 0.55;
+        }
+      }
     });
     root.add(placement);
   });
@@ -55,13 +61,15 @@ export function loadWarehouseModel(root) {
 export function warehouseSet() {
   const root = new Group();
   root.name = 'Warehouse interior';
-  const fill = new DirectionalLight(0xc9dcfb, 1.65);
+  const fill = new DirectionalLight(0xe0ebff, 2.0);
   fill.position.set(-9, 12, 4);
-  const warm = new PointLight(0xffc48a, 125, 23, 2);
+  const warm = new PointLight(0xffd7a8, 185, 25, 2);
   warm.position.set(4, 5.4, -10);
-  const overhead = new PointLight(0xbedaff, 175, 23, 2);
+  const overhead = new PointLight(0xd0e7ff, 265, 26, 2);
   overhead.position.set(-2, 5.2, -7.8);
-  const backdrop = new HemisphereLight(0x9aadcf, 0x58526a, 1.1);
-  root.add(fill, warm, overhead, backdrop);
+  const ceiling = new PointLight(0xe3efff, 180, 27, 2);
+  ceiling.position.set(0, 5.7, -18);
+  const backdrop = new HemisphereLight(0xd7e6ff, 0x9491a1, 1.5);
+  root.add(fill, warm, overhead, ceiling, backdrop);
   return { root, fog: new FogExp2(0x101524, 0.015), sky: new Color(0x101524) };
 }
