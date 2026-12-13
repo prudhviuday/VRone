@@ -1,5 +1,5 @@
 import {
-  Box3, Vector3, LoadingManager, BoxGeometry, Color, DirectionalLight, FogExp2, Group, HemisphereLight,
+  Box3, Vector3, LoadingManager, BoxGeometry, Color, DirectionalLight, DoubleSide, FogExp2, Group, HemisphereLight,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight,
 } from 'three';
 
@@ -41,6 +41,13 @@ export function loadWarehouseModel(root) {
     placement.scale.setScalar(scale);
     placement.position.set(0, -0.11, -7.5);
     placement.add(oriented);
+    // The supplied shell was authored for an exterior view. Show its inner
+    // faces without changing the source FBX or its textures.
+    model.traverse(object => {
+      if (!object.isMesh || !object.material) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) material.side = DoubleSide;
+    });
     root.add(placement);
     const fallback = new Set(['Warehouse', 'Roof cap', 'Steel column', 'Clerestory',
       'Loading shutter', 'Shutter seam', 'Dock lamp', 'Fallback side wall', 'Fallback ceiling']);
