@@ -13,8 +13,12 @@ const rightDown = [-0.24, -1, 0.1];
 const ready = [0, 0, 0, [-0.55, -0.75, 0.25], [-0.26, 0.55, 0.9],
   [0.55, -0.75, 0.25], [0.26, 0.55, 0.9]];
 const idle = [0, 0, 0, rightDown, rightDown, leftDown, leftDown];
-const sweepRight = [22, -9, 0, [-0.25, 0.06, 1], [0.05, 0.06, 1], ...ready.slice(5)];
-const sweepLeft = [-22, 9, 0, ...ready.slice(3, 5), [0.25, 0.06, 1], [-0.05, 0.06, 1]];
+const shortJab = [8, -3, 0, [-0.35, -0.40, 0.82], [0.11, 0.12, 1], ...ready.slice(5)];
+const evade = [-18, 16, 6, ...ready.slice(3), 17];
+const balance = [-12, 0, -6, [-0.74, -0.43, 0.2], [-0.28, 0.34, 0.65],
+  [0.65, -0.35, 0.20], [-0.13, 0.42, 0.60], -10];
+const groundBeat = [0, 0, 12, [-0.42, -0.05, 0.79], [0.12, -0.74, 0.59],
+  [0.42, -0.05, 0.79], [-0.12, -0.74, 0.59], 31];
 const duck = [0, -15, 8, ...ready.slice(3), 34];
 const reach = [-8, -8, 24, [-0.16, -1, 0.18], [-0.12, -1, 0.1], leftDown, leftDown, 54];
 const carry = [-9, 0, 5, [-0.33, -0.85, 0.36], [0.34, 0.30, 0.82],
@@ -24,7 +28,7 @@ const raise = [-8, 8, -16, [-0.35, 0.28, 0.91], [0.41, 0.89, 0.21],
 const settle = [-7, 0, 3, [-0.32, -0.89, 0.28], [0.24, -0.52, 0.7],
   [0.3, -0.90, 0.2], [-0.21, -0.46, 0.68]];
 export const strikes = [6.8, 8.8, 10.8, 12.8];
-const hitPoses = [sweepRight, sweepLeft, sweepRight, sweepLeft];
+const hitPoses = [shortJab, evade, balance, groundBeat];
 
 export const heroFight = ['Warehouse confrontation', [
   [0, idle], [3.7, idle], [5.1, ready],
