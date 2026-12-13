@@ -355,7 +355,7 @@ async function start() {
 
     bindDesktopControls();
     setupDesktopOrbit();
-    installNightScene(world, gltf.scene, studioObjects, characterRoot);
+    installNightScene(world, gltf.scene, studioObjects, characterRoot, panel);
     await detectXRSupport();
 
     setLoadingStatus(
