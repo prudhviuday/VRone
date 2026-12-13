@@ -9,9 +9,11 @@ import { loadWarehouseModel, warehouseSet } from './warehouse.js';
 import { castMember, placeModel, readSceneAsset } from './models.js';
 
 import {
-  ease, fightDuration, frameDesktop, heroFight, heroMark, moveRowdy, pickupMark, skyCue, strikes,
+  ease, fightDuration, frameDesktop, heroFight, heroMark, moveRowdy, pickupMark, skyCue, strikes, withPickupProfile,
 } from './choreography.js';
 import { createViewerAvatar } from './viewer-avatar.js';
+import { loadPickupProfile } from './pickup-motion.js';
+import { createSceneAudio } from './scene-audio.js';
 
 export function installNightScene(world, heroModel, studioObjects, heroRoot, spatialPanel) {
   const { root, fog, sky } = warehouseSet();
@@ -23,10 +25,12 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   const hero = castMember({ scene: clone(heroModel), animations: [] }, 1.72);
   hero.object.position.set(heroMark[0], 0, heroMark[1]);
   hero.object.rotation.y = 0.34;
-  const heroClip = createRehearsalClips(hero.object, heroFight)[0];
+  let heroClip = createRehearsalClips(hero.object, heroFight)[0];
   let heroHand;
+  let supportHand;
   hero.object.traverse(object => {
     if (object.isBone && /RightHand$/i.test(object.name)) heroHand = object;
+    if (object.isBone && /LeftHand$/i.test(object.name)) supportHand = object;
   });
   const updateViewerAvatar = createViewerAvatar(world);
   if (heroClip) hero.mixer.clipAction(heroClip).play();
@@ -56,10 +60,16 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   const handPosition = new Vector3();
   const cuePosition = new Vector3();
   const skyPoint = new Vector3();
+  const supportPosition = new Vector3();
+  const carryDirection = new Vector3();
+  const raisedDirection = new Vector3(0.10, 0.97, 0.22);
   const actors = new Map();
   const assets = new Map();
   const button = document.getElementById('night-toggle');
   const replayButton = document.getElementById('night-replay');
+  const soundButton = document.getElementById('night-sound');
+  const assetBase = import.meta.env.BASE_URL + 'stage/';
+  const audio = createSceneAudio(soundButton, assetBase);
   const picker = document.getElementById('night-assets');
   const status = document.getElementById('night-status');
   const cameraPosition = new Vector3();
@@ -109,15 +119,27 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     }
 
     prop.visible = assets.has('prop');
-    const pickup = ease((time - 16.12) / 0.58);
+    const pickup = ease((time - 16.18) / 0.43);
     prop.position.copy(pickupPosition);
+    const lift = ease((time - 17.62) / 0.41) * (1 - ease((time - 18.52) / 0.66));
+    carryDirection.set(0.05, 0, 1);
     if (heroHand && pickup > 0) {
       heroHand.getWorldPosition(handPosition);
       prop.position.lerp(handPosition, pickup);
+      if (supportHand) {
+        supportHand.getWorldPosition(supportPosition);
+        supportPosition.sub(handPosition);
+        if (supportPosition.lengthSq() > 0.013) {
+          supportPosition.normalize();
+          if (supportPosition.z < 0) supportPosition.negate();
+          carryDirection.lerp(supportPosition, pickup * 0.80);
+        }
+      }
     }
-    const lift = ease((time - 17.12) / 0.83) * (1 - ease((time - 18.65) / 0.55));
-    skyPoint.copy(prop.position).add(new Vector3(0.17, 0.16 + 6 * lift, 1));
+    carryDirection.lerp(raisedDirection, lift).normalize();
+    skyPoint.copy(prop.position).add(carryDirection);
     prop.lookAt(skyPoint);
+    prop.translateZ(pickup * 0.13);
     const age = time - skyCue;
     const cueActive = prop.visible && age >= 0;
     flare.visible = cueActive && age < 0.075;
@@ -132,11 +154,13 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
       trail.material.opacity = 0.8 * (1 - age / 0.25);
     }
 
+    audio.update(time);
     if (!world.renderer.xr.isPresenting) frameDesktop(world.camera, time, cameraPosition);
   }
 
   function replay() {
     elapsed = 0;
+    audio.reset();
     hero.mixer.setTime(0);
     for (const actor of actors.values()) actor.mixer.setTime(0);
     animate(0);
@@ -147,7 +171,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     root.visible = enabled;
     updatePanelVisibility();
     document.body.classList.toggle('night-scene', enabled);
-    status.hidden = picker.parentElement.hidden = replayButton.hidden = !enabled;
+    status.hidden = picker.parentElement.hidden = replayButton.hidden = soundButton.hidden = !enabled;
     button.textContent = enabled ? 'Back to studio' : 'Night scene';
     if (enabled) {
       studioSky = world.scene.background;
@@ -167,6 +191,15 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
         requestedAssets = true;
         loadWarehouseModel(root).catch(error => console.warn('Using procedural warehouse:', error));
         void loadBundledAssets();
+        loadPickupProfile(assetBase).then(profile => {
+          hero.mixer.stopAllAction();
+          const clip = createRehearsalClips(hero.object, withPickupProfile(profile))[0];
+          if (clip) {
+            if (heroClip) hero.mixer.uncacheClip(heroClip);
+            heroClip = clip;
+          }
+          if (heroClip) hero.mixer.clipAction(heroClip).play();
+        }).catch(error => console.warn('Using authored pickup timing:', error));
       }
     } else {
       stagedObjects.forEach((object, index) => { object.visible = studioVisibility[index]; });
@@ -230,7 +263,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     status.textContent = 'Checking the bundled scene assets…';
     let files = [];
     try {
-      const base = import.meta.env.BASE_URL + 'stage/';
+      const base = assetBase;
       const manifest = await fetch(base + 'scene-assets.json');
       if (!manifest.ok) throw new Error('Scene asset manifest unavailable');
       const available = await manifest.json();
