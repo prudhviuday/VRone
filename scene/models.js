@@ -1,5 +1,6 @@
 import { AnimationMixer, Box3, Group, LoadingManager, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { limitModelTextures } from './texture-budget.js';
 
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import dracoWrapper from 'three/addons/libs/draco/gltf/draco_wasm_wrapper.js?url';
@@ -28,6 +29,9 @@ export async function readSceneAsset(file) {
   if (!role) throw new Error('Unrecognized scene file: ' + file.name);
   const buffer = await file.arrayBuffer();
   const gltf = await loader.parseAsync(buffer, '');
+  const limit = role.startsWith('rowdy') ? 1536 : 2048;
+  const resized = limitModelTextures(gltf.scene, limit);
+  if (resized) console.info('VRone texture budget:', role, resized, 'images resized to at most', limit, 'px');
   return [role, gltf];
 }
 
