@@ -214,12 +214,12 @@ const select = inputSource => {
 for (let hit = 0; hit < 4; hit++) select(leftSource);
 assert(!interactive.isDown(closeActor), 'Left trigger leaves arcade state unchanged');
 assert.equal(shotCues.length, 0);
-for (let hit = 0; hit < 3; hit++) select(rightSource);
-assert(!interactive.isDown(closeActor), 'Three hits leave the actor standing');
+for (let hit = 0; hit < 11; hit++) select(rightSource);
+assert(!interactive.isDown(closeActor), 'Eleven hits leave the actor standing');
 select(rightSource);
-assert(interactive.isDown(closeActor), 'The fourth hit knocks down the nearest actor');
+assert(interactive.isDown(closeActor), 'The twelfth hit knocks down the nearest actor');
 assert(!interactive.isDown(farActor), 'The actor behind the hit stays active');
-assert.deepEqual(shotCues, [[true, false], [true, false], [true, false], [true, true]]);
+assert.deepEqual(shotCues, [...Array.from({length: 11}, () => [true, false]), [true, true]]);
 interactive.down(closeActor, 2);
 assert.equal(closeActor.object.rotation.x, -Math.PI / 2);
 interactive.down(closeActor, 12);
@@ -281,7 +281,8 @@ const { createControllerTracking, createTriggerGate } = await import('../scene/c
 const gate = createTriggerGate();
 assert(gate.poll({value: 0.9}, 1), 'The right primary trigger fires on the first press');
 assert(!gate.event(1.02), 'The native event and button press count as one shot');
-assert(!gate.poll({pressed: true}, 1.4), 'Holding the trigger does not repeat a shot');
+assert(!gate.poll({pressed: true}, 1.08), 'Holding the trigger respects the shot interval');
+assert(gate.poll({pressed: true}, 1.4), 'Holding the trigger repeats after the shot interval');
 assert(!gate.poll({value: 0}, 1.5));
 assert(gate.poll({value: 0.85}, 1.67), 'Releasing and pressing fires again');
 
@@ -296,7 +297,7 @@ aiming.placeProp(visual, 0);
 const forward = new Vector3(0, 0, -1).applyQuaternion(visual.quaternion);
 assert(forward.y < 0.32 && forward.z < -0.85, 'A high grip angle does not point the displayed prop at the ceiling');
 assert(panelControls.get('warehouse-panel-copy') === 'none', 'The warehouse card is hidden again after VR');
-console.log('Verified right-trigger edge detection, native-event deduplication and level prop presentation.');
+console.log('Verified right-trigger automatic repeat, native-event deduplication and level prop presentation.');
 
 const { textureDimensions } = await import('../scene/texture-budget.js');
 assert.equal(textureDimensions(1024, 512, 1536), null);
