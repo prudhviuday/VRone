@@ -91,3 +91,31 @@ const establishing = camera.position.clone();
 frameDesktop(camera, 9.5, look);
 assert(camera.position.distanceTo(establishing) > 4);
 console.log('Verified the hero poses, four rowdy reactions and exits, replay, and desktop camera motion.');
+
+const { clipPlayer } = await import('../scene/clip-performer.js');
+const { AnimationClip, NumberKeyframeTrack } = await import('three');
+const rig = new Group();
+const marker = new Group();
+marker.name = 'Marker';
+rig.add(marker);
+const makeClips = (name, markerValue) => new AnimationClip(name, 1, [
+  new NumberKeyframeTrack('Marker.position[x]', [0, 1], [markerValue, markerValue]),
+]);
+const embedded = [
+  makeClips('Fighting Idle', 0), makeClips('Sword Attack', 9),
+  makeClips('Punch Jab', 1), makeClips('Dodge right', 2),
+  makeClips('Kick Breach', 3), makeClips('Attack Ground Pound', 4),
+];
+for (const fallback of [null, makeClips('Authored stance', 0)]) {
+  const motion = clipPlayer({mixer: new AnimationMixer(rig)}, {scene: rig, animations: embedded}, fallback);
+  motion.hero(5, 0, -1, 0);
+  assert.equal(marker.position.x, 0, 'Between beats, use the stance instead of an attack');
+  for (let beat = 0; beat < 4; beat++) {
+    motion.hero(7 + 2 * beat, 1, beat, 0.5);
+    assert.equal(marker.position.x, beat + 1, 'Each story beat must select its own embedded clip');
+  }
+  motion.hero(14, 0, -1, 0);
+  assert.equal(marker.position.x, 0, 'Return to the stance after the last beat');
+  motion.dispose();
+}
+console.log('Verified four distinct fight clips and a neutral stance between beats.');
