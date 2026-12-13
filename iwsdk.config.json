@@ -15,7 +15,7 @@
       "canvasPointerEvents": true
     },
     "render": {
-      "near": 0.01,
+      "near": 0.05,
       "far": 100,
       "camera": {
         "position": [0, 1.6, 0]
