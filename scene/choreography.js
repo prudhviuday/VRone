@@ -17,7 +17,12 @@ const sweepRight = [22, -9, 0, [-0.25, 0.06, 1], [0.05, 0.06, 1], ...ready.slice
 const sweepLeft = [-22, 9, 0, ...ready.slice(3, 5), [0.25, 0.06, 1], [-0.05, 0.06, 1]];
 const duck = [0, -15, 8, ...ready.slice(3), 34];
 const reach = [-8, -8, 24, [-0.16, -1, 0.18], [-0.12, -1, 0.1], leftDown, leftDown, 54];
-const raise = [-12, 14, -24, [-0.32, 1, 0.25], [-0.13, 1, 0.14], leftDown, leftDown];
+const carry = [-9, 0, 5, [-0.33, -0.85, 0.36], [0.34, 0.30, 0.82],
+  [0.31, -0.82, 0.48], [-0.24, 0.35, 0.86]];
+const raise = [-8, 8, -16, [-0.35, 0.28, 0.91], [0.41, 0.89, 0.21],
+  [0.31, 0.42, 0.85], [-0.29, 0.87, 0.29]];
+const settle = [-7, 0, 3, [-0.32, -0.89, 0.28], [0.24, -0.52, 0.7],
+  [0.3, -0.90, 0.2], [-0.21, -0.46, 0.68]];
 export const strikes = [6.8, 8.8, 10.8, 12.8];
 const hitPoses = [sweepRight, sweepLeft, sweepRight, sweepLeft];
 
@@ -28,8 +33,26 @@ export const heroFight = ['Warehouse confrontation', [
     [time - 0.12, hitPoses[index]], [time + 0.10, hitPoses[index]], [time + 0.58, ready],
   ]),
   [14, ready], [15.15, duck], [16.05, reach], [16.5, reach],
-  [17.2, idle], [18, raise], [18.5, raise], [19.25, idle], [24, idle],
+  [17.30, carry], [17.60, carry], [18.03, raise], [18.52, raise], [19.24, settle], [24, settle],
 ]];
+
+export function withPickupProfile(profile) {
+  const [name, beats] = heroFight;
+  const sampled = profile.map((depth, index) => {
+    const time = index <= 10
+      ? 14.72 + (16.22 - 14.72) * index / 10
+      : 16.22 + (17.08 - 16.22) * (index - 10) / 10;
+    const pose = idle.map((value, part) => Array.isArray(value)
+      ? value.map((axis, coordinate) => axis + (reach[part][coordinate] - axis) * depth)
+      : value + (reach[part] - value) * depth);
+    return [time, [...pose, 49 * depth]];
+  });
+  return [name, [
+    ...beats.filter(([time]) => time <= 14),
+    ...sampled,
+    ...beats.filter(([time]) => time >= 17.30),
+  ]];
+}
 
 const startMarks = [[3.5,-11.2],[4.6,-12.1],[5.3,-10.9],[6.4,-12.6]];
 const fightMarks = [[0.38,-8.4],[0.2,-9.6],[-1.84,-9.15],[-1.47,-7.95]];
@@ -65,14 +88,14 @@ export function moveRowdy(object, index, time) {
 }
 
 const shots = [
-  [0, [0.75,2.1,3.8], [0.6,1.22,-9]],
+  [0, [1.05,2.15,2.9], [0.6,1.22,-9]],
   [4.5, [3.1,1.65,-0.6], [0.15,1.13,-9]],
   [7.6, [1.1,1.6,-3.15], [-0.5,1.03,-8.9]],
   [10.5, [-2.9,1.48,-3.65], [-0.8,1.02,-8.75]],
   [13.7, [-3.6,1.82,-2], [-0.55,1.11,-8.8]],
   [16.3, [-1.4,1.4,-3.65], [-1.24,0.82,-8.46]],
   [18.25, [0.1,1.42,-3.9], [-1.1,1.67,-8.6]],
-  [23.9, [0.75,2.1,3.8], [0.6,1.22,-9]],
+  [23.9, [1.05,2.15,2.9], [0.6,1.22,-9]],
 ];
 const nextPosition = new Vector3();
 const nextLook = new Vector3();
