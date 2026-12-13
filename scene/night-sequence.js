@@ -1,6 +1,6 @@
 import { createSystem } from '@iwsdk/core';
 import {
-  AnimationMixer, CatmullRomCurve3, Group, Mesh, MeshBasicMaterial,
+  CatmullRomCurve3, Group, Mesh, MeshBasicMaterial,
   PointLight, SphereGeometry, SpotLight, Vector3,
 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -8,22 +8,27 @@ import { createRehearsalClips } from '../src/rehearsal.js';
 import { loadWarehouseModel, warehouseSet } from './warehouse.js';
 import { castMember, placeModel, readSceneAsset } from './models.js';
 
-const duration = 20;
-const cues = [9.7, 10.43, 11.16];
-const clamp = n => Math.max(0, Math.min(1, n));
-const ease = n => { const x = clamp(n); return x * x * (3 - 2 * x); };
+import {
+  ease, fightDuration, frameDesktop, heroFight, heroMark, moveRowdy, pickupMark, skyCue, strikes,
+} from './choreography.js';
+import { createViewerAvatar } from './viewer-avatar.js';
 
 export function installNightScene(world, heroModel, studioObjects, heroRoot, spatialPanel) {
-  const { root, target, fog, sky } = warehouseSet();
+  const { root, fog, sky } = warehouseSet();
   world.scene.add(root);
   root.visible = false;
   const car = new Group();
   const prop = new Group();
   root.add(car, prop);
   const hero = castMember({ scene: clone(heroModel), animations: [] }, 1.72);
-  hero.object.position.set(-1.55, 0, -8.9);
+  hero.object.position.set(heroMark[0], 0, heroMark[1]);
   hero.object.rotation.y = 0.34;
-  const heroClip = createRehearsalClips(hero.object)[2];
+  const heroClip = createRehearsalClips(hero.object, heroFight)[0];
+  let heroHand;
+  hero.object.traverse(object => {
+    if (object.isBone && /RightHand$/i.test(object.name)) heroHand = object;
+  });
+  const updateViewerAvatar = createViewerAvatar(world);
   if (heroClip) hero.mixer.clipAction(heroClip).play();
   root.add(hero.object);
 
@@ -43,17 +48,14 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   prop.add(flare);
   const flash = new PointLight(0xffbe78, 0, 5, 2);
   prop.add(flash);
-  const sparkMaterial = new MeshBasicMaterial({color: 0xffb14d});
-  const sparks = Array.from({length: 12}, (_, index) => {
-    const mesh = new Mesh(sparkGeometry, sparkMaterial);
-    root.add(mesh);
-    const angle = index * 2.39996;
-    return {mesh, velocity: new Vector3(Math.cos(angle) * 2.6, Math.sin(angle) * 2.2, 1.1)};
-  });
-  const smoke = new Mesh(sparkGeometry, new MeshBasicMaterial({
-    color: 0x7c8292, transparent: true, opacity: 0, depthWrite: false,
+  const trail = new Mesh(sparkGeometry, new MeshBasicMaterial({
+    color: 0xffdfaa, transparent: true, opacity: 0, depthWrite: false,
   }));
-  root.add(smoke);
+  root.add(trail);
+  const pickupPosition = new Vector3(pickupMark[0], 0.045, pickupMark[1]);
+  const handPosition = new Vector3();
+  const cuePosition = new Vector3();
+  const skyPoint = new Vector3();
   const actors = new Map();
   const assets = new Map();
   const button = document.getElementById('night-toggle');
@@ -61,8 +63,6 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   const picker = document.getElementById('night-assets');
   const status = document.getElementById('night-status');
   const cameraPosition = new Vector3();
-  const viewer = new Vector3();
-  const impact = target.position.clone().add(new Vector3(0, 0, 0.06));
   const routeTangent = new Vector3();
   const stagedObjects = [...studioObjects, heroRoot];
   let studioVisibility = [];
@@ -81,44 +81,58 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   const savedCamera = { position: world.camera.position.clone(), quaternion: world.camera.quaternion.clone() };
 
   function animate(time) {
-    const park = 0.64;
-    const progress = time < 8.2 ? park * ease((time - 2.8) / 5.4)
-      : park + (1 - park) * ease((time - 12.7) / 6.15);
+    const park = 0.60;
+    const progress = time < 5.3 ? park * ease((time - 0.5) / 4.8)
+      : park + (1 - park) * ease((time - 19.8) / 4.0);
     route.getPointAt(progress, car.position);
     route.getTangentAt(progress, routeTangent);
     car.rotation.y = Math.atan2(routeTangent.x, routeTangent.z);
     car.visible = assets.has('car');
 
-    const aim = ease((time - 7.1) / 1.5) * (1 - ease((time - 11.9) / 1.1));
-    const since = time - (cues.findLast(cue => cue <= time) ?? -100);
-    const recoil = since < 0.28 ? Math.sin(Math.PI * since / 0.28) * (1 - since / 0.28) : 0;
-    const camera = world.renderer.xr.isPresenting ? world.renderer.xr.getCamera() : world.camera;
-    camera.getWorldPosition(viewer);
-    prop.position.copy(viewer).add(new Vector3(0.36 - aim * 0.12, -0.37 + aim * 0.16, -0.75 + recoil * 0.15));
-    prop.lookAt(impact);
-    prop.rotateX(-0.14 * recoil);
-    const flashActive = since < 0.055 && assets.has('prop');
-    flare.visible = flashActive;
-    flare.position.set(0, 0.05, 0.37);
-    flare.scale.set(0.095, 0.095, 0.25);
-    flash.position.copy(flare.position);
-    flash.intensity = flashActive ? 13 : 0;
+    const turnAngles = [1.32, 2.45, -1.87, -0.75];
+    let turn = 0.35;
+    for (let index = 0; index < strikes.length; index++) {
+      const weight = ease((time - strikes[index] + 0.63) / 0.48);
+      const difference = turnAngles[index] - turn;
+      turn += Math.atan2(Math.sin(difference), Math.cos(difference)) * weight;
+    }
+    const towardPickup = ease((time - 14) / 1.7);
+    hero.object.position.set(
+      heroMark[0] + (pickupMark[0] - heroMark[0] + 0.3) * towardPickup,
+      0, heroMark[1] + (pickupMark[1] - heroMark[1] - 0.25) * towardPickup,
+    );
+    hero.object.rotation.y = turn * (1 - towardPickup) - 0.24 * towardPickup;
+    hero.mixer.setTime(time);
+    for (const [role, actor] of actors) {
+      moveRowdy(actor.object, Number(role.at(-1)) - 1, time);
+      actor.mixer.setTime(time);
+    }
 
-    const burst = since >= 0.08 && since < 0.42;
-    const age = since - 0.08;
-    for (const {mesh, velocity} of sparks) {
-      mesh.visible = burst;
-      if (!burst) continue;
-      mesh.position.copy(impact).addScaledVector(velocity, age);
-      mesh.position.y -= 3.5 * age * age;
-      mesh.scale.setScalar(0.034 * (1 - age / 0.36));
+    prop.visible = assets.has('prop');
+    const pickup = ease((time - 16.12) / 0.58);
+    prop.position.copy(pickupPosition);
+    if (heroHand && pickup > 0) {
+      heroHand.getWorldPosition(handPosition);
+      prop.position.lerp(handPosition, pickup);
     }
-    smoke.visible = since > 0.12 && since < 0.7 && assets.has('prop');
-    if (smoke.visible) {
-      smoke.position.copy(prop.position).add(new Vector3(-since * 0.18, since * 0.21, -0.33));
-      smoke.scale.setScalar(since * 0.33);
-      smoke.material.opacity = 0.15 * (1 - since / 0.7);
+    const lift = ease((time - 17.12) / 0.83) * (1 - ease((time - 18.65) / 0.55));
+    skyPoint.copy(prop.position).add(new Vector3(0.17, 0.16 + 6 * lift, 1));
+    prop.lookAt(skyPoint);
+    const age = time - skyCue;
+    const cueActive = prop.visible && age >= 0;
+    flare.visible = cueActive && age < 0.075;
+    flare.position.set(0, 0.03, 0.37);
+    flare.scale.set(0.12, 0.12, 0.22);
+    flash.position.copy(flare.position);
+    flash.intensity = flare.visible ? 24 : 0;
+    trail.visible = cueActive && age < 0.25;
+    if (trail.visible) {
+      trail.position.copy(cuePosition.copy(prop.position)).add(new Vector3(0, 0.5 + age * 11, 0.19));
+      trail.scale.set(0.035, 0.33, 0.035);
+      trail.material.opacity = 0.8 * (1 - age / 0.25);
     }
+
+    if (!world.renderer.xr.isPresenting) frameDesktop(world.camera, time, cameraPosition);
   }
 
   function replay() {
@@ -236,12 +250,12 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
 
   class NightTimeline extends createSystem({}) {
     update(delta) {
+      const frameDelta = Math.max(0, Math.min(delta, 0.1));
+      updateViewerAvatar(frameDelta, active);
       if (!active) return;
-      elapsed += Math.min(delta, 0.1);
-      if (elapsed >= duration) replay();
-      hero.mixer.update(delta);
-      for (const actor of actors.values()) actor.mixer.update(delta);
-      animate(elapsed);
+      elapsed += frameDelta;
+      if (elapsed >= fightDuration) replay();
+      else animate(elapsed);
     }
   }
   world.registerSystem(NightTimeline);
