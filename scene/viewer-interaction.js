@@ -1,10 +1,10 @@
 import {
-  Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3,
+  Box3, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3,
 } from 'three';
 import { createControllerTracking, createTriggerGate, isRightTouch, rightTouch } from './controller-input.js';
 import { createArcadeShotEffect } from './arcade-shot-effect.js';
 
-export const hitsToDefeat = 4;
+export const hitsToDefeat = 12;
 
 export function registerArcadeHit(state, time) {
   if (state.hits >= hitsToDefeat) return false;
@@ -47,6 +47,7 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
   const trigger = createTriggerGate();
   const shotEffect = createArcadeShotEffect(root);
   const pulseStart = new Vector3();
+  const muzzle = new Vector3(0.015, -0.015, -0.57);
   const pulseEnd = new Vector3();
   const selectionRay = tracking.ray;
   const view = new Vector3();
@@ -83,7 +84,8 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
   function fire() {
     lastShotTime = currentTime;
     const actor = pick();
-    pulseStart.copy(selectionRay.origin).addScaledVector(selectionRay.direction, 0.29);
+    tracking.placeProp(gunAnchor, 0);
+    pulseStart.copy(muzzle).applyQuaternion(gunAnchor.quaternion).add(gunAnchor.position);
     if (!actor) {
       pulseEnd.copy(selectionRay.origin).addScaledVector(selectionRay.direction, 14);
       shotEffect.fire(pulseStart, pulseEnd, currentTime);
@@ -103,10 +105,10 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
   function select(event) {
     const source = event.inputSource;
     const space = xr.getReferenceSpace();
-    if (event.type === 'select' && source.gamepad?.buttons?.[0]) return;
+    if (source.gamepad?.buttons?.[0]) return;
     if (!model || !isPlaying() || !xr.isPresenting || !space || !isRightTouch(source) ||
         !tracking.read(event.frame, source, space)) return;
-    if (trigger.event((event.timeStamp ?? performance.now()) / 1000)) fire();
+    if (trigger.event(event.timeStamp / 1000)) fire();
   }
 
   function detach() {
@@ -137,6 +139,12 @@ export function createViewerInteraction(world, root, actors, isPlaying, onShot =
       model.traverse(mesh => {
         if (mesh.isMesh) mesh.frustumCulled = false;
       });
+      const bounds = new Box3().setFromObject(model);
+      if (!bounds.isEmpty()) muzzle.set(
+        (bounds.min.x + bounds.max.x) * 0.5,
+        (bounds.min.y + bounds.max.y) * 0.5,
+        bounds.min.z - 0.04,
+      );
       gunAnchor.add(model);
     },
     reset() {
