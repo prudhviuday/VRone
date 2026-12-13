@@ -12,6 +12,7 @@ import {
   ease, fightDuration, frameDesktop, heroFight, heroMark, moveRowdy, pickupMark, skyCue, strikes, withPickupProfile,
 } from './choreography.js';
 import { createViewerAvatar } from './viewer-avatar.js';
+import { createExitPanelDock } from './exit-panel-dock.js';
 import { loadPickupProfile } from './pickup-motion.js';
 import { createSceneAudio } from './scene-audio.js';
 import { clipPlayer } from './clip-performer.js';
@@ -102,11 +103,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
   let elapsed = 0;
   const viewerInteraction = createViewerInteraction(world, root, actors, () => active && !audition,
     (hit, down) => audio.playerShot(hit, down));
-  const updatePanelVisibility = () => {
-    if (spatialPanel?.isObject3D) {
-      spatialPanel.visible = !active;
-    }
-  };
+  const updateExitPanel = createExitPanelDock(world, spatialPanel);
   const savedCamera = { position: world.camera.position.clone(), quaternion: world.camera.quaternion.clone() };
 
   function animate(storyTime) {
@@ -256,7 +253,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     active = enabled;
     root.visible = enabled;
     if (!enabled) { subtitles(-1); viewerInteraction.update(elapsed); }
-    updatePanelVisibility();
+    updateExitPanel(active);
     document.body.classList.toggle('night-scene', enabled);
     status.hidden = picker.parentElement.hidden = replayButton.hidden = soundButton.hidden = !enabled;
     button.textContent = enabled ? 'Back to studio' : 'Night scene';
@@ -410,6 +407,7 @@ export function installNightScene(world, heroModel, studioObjects, heroRoot, spa
     update(delta) {
       const frameDelta = Math.max(0, Math.min(delta, 0.1));
       updateViewerAvatar(frameDelta, active);
+      updateExitPanel(active);
       if (!active) return;
       if (audition) {
         auditionTime += frameDelta;
