@@ -1,0 +1,47 @@
+<style>
+  .panel-root {
+    width: 390px;
+    flex-direction: column;
+  }
+  .panel-content {
+    flex-direction: column;
+    gap: 8px;
+    padding: 20px 22px 12px 22px;
+  }
+  .eyebrow {
+    color: #d0ad64;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+  }
+  .heading {
+    color: #f5f6f8;
+    font-size: 27px;
+    font-weight: 700;
+  }
+  .description {
+    color: #c2c9d2;
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .button {
+    margin-left: 18px;
+    margin-right: 18px;
+    margin-bottom: 9px;
+  }
+  .last-button {
+    margin-bottom: 20px;
+  }
+</style>
+<Panel class="panel-root">
+  <div class="panel-content">
+    <div class="eyebrow">VRONE · CHARACTER STUDIO</div>
+    <div class="heading">Jailer</div>
+    <div class="description">Select a control to play, change or reset the character animation.</div>
+  </div>
+  <Button id="xr-button" class="button">Enter VR</Button>
+  <Button id="exit-button" class="button" style="display: none">Exit VR</Button>
+  <Button id="play-button" class="button">Play / Pause</Button>
+  <Button id="next-button" class="button">Next animation</Button>
+  <Button id="reset-button" class="button last-button">Reset position</Button>
+</Panel>
