@@ -23,6 +23,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import projectOptions from 'virtual:iwsdk-project';
 import { CharacterTarget } from './character-component.js';
 import { CharacterSystem } from './character-system.js';
+import { createRehearsalClips } from './rehearsal.js';
+import { addRehearsalSet } from './rehearsal-set.js';
 import {
   addAnimationClips,
   initialiseCharacterAnimations,
@@ -39,7 +41,7 @@ const toast = $('toast');
 
 let world;
 let characterRoot;
-const defaultCharacterPosition = [0, 0, -2.55];
+const defaultCharacterPosition = [0, 0.084, -2.55];
 let toastTimer;
 
 function notify(message) {
@@ -94,12 +96,14 @@ function createStudioEnvironment() {
   floor.name = 'Studio floor';
   world.createTransformEntity(floor);
 
+  addRehearsalSet(world.scene, floor);
+
   const grid = new GridHelper(16, 32, 0x46566b, 0x263342);
   grid.position.y = 0.001;
   const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
   for (const material of gridMaterials) {
     material.transparent = true;
-    material.opacity = 0.28;
+    material.opacity = 0.12;
   }
   world.scene.add(grid);
 
@@ -333,7 +337,9 @@ async function start() {
       .addComponent(RayInteractable)
       .addComponent(DistanceGrabbable);
 
-    initialiseCharacterAnimations(gltf.scene, gltf.animations || []);
+    const rehearsalClips = createRehearsalClips(gltf.scene);
+    const embeddedClips = gltf.animations ?? [];
+    initialiseCharacterAnimations(gltf.scene, [...rehearsalClips, ...embeddedClips]);
     setCharacterStateListener(updateAnimationControls);
     world.registerSystem(CharacterSystem);
 
@@ -344,14 +350,10 @@ async function start() {
     setupDesktopOrbit();
     await detectXRSupport();
 
-    const clipCount = gltf.animations?.length || 0;
     setLoadingStatus(
-      clipCount ? 'Character loaded · rig detected' : 'Character loaded · no animation clips',
-      `1.72 m display scale · ${clipCount} embedded clip(s)`,
+      rehearsalClips.length ? 'Character loaded · rehearsal playing' : 'Character loaded',
+      `1.72 m display scale · ${rehearsalClips.length} studio clips · ${embeddedClips.length} embedded clips`,
     );
-    if (!clipCount) {
-      notify('Your character is rigged, but this GLB has no motion clips. Import a compatible animation GLB.');
-    }
   } catch (error) {
     console.error(error);
     setLoadingStatus('Could not load character', error?.message || 'Unknown startup error');
