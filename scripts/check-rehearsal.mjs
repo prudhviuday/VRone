@@ -165,3 +165,54 @@ xr.isPresenting = false;
 moveViewer(0, false);
 assert(xrPlayer.position.lengthSq() === 0, 'Leaving XR restores the original origin');
 console.log('Verified open XR movement, right-stick snap turn, headset pivot and reset.');
+
+const { createViewerInteraction } = await import('../scene/viewer-interaction.js');
+const interactiveRoot = new Group();
+const interactivePlayer = new Group();
+const rightSource = {handedness: 'right', gamepad: {}, targetRaySpace: {}};
+const leftSource = {handedness: 'left', gamepad: {}, targetRaySpace: {}};
+const closeActor = {object: new Group(), motion: {defeat: () => false}};
+const farActor = {object: new Group(), motion: {defeat: () => false}};
+closeActor.object.position.z = -4;
+farActor.object.position.z = -7;
+const activeActors = new Map([['near', closeActor], ['far', farActor]]);
+const listeners = new Map();
+const testSession = {
+  inputSources: [rightSource, leftSource],
+  addEventListener: (name, callback) => listeners.set(name, callback),
+  removeEventListener: name => listeners.delete(name),
+};
+const testFrame = {getPose: () => ({
+  transform: {
+    matrix: new Matrix4().makeTranslation(0, 0.88, 0).toArray(),
+    position: {x: 0, y: 0.88, z: 0},
+    orientation: {x: 0, y: 0, z: 0, w: 1},
+  },
+})};
+const testXR = {
+  isPresenting: true,
+  getSession: () => testSession,
+  getReferenceSpace: () => ({}),
+  getFrame: () => testFrame,
+  getCamera: () => interactivePlayer,
+  addEventListener() {},
+};
+const interactive = createViewerInteraction({
+  renderer: {xr: testXR}, player: interactivePlayer,
+}, interactiveRoot, activeActors, () => true);
+interactive.setProp(new Group());
+const select = inputSource => listeners.get('select')({inputSource, frame: testFrame});
+for (let hit = 0; hit < 4; hit++) select(leftSource);
+assert(!interactive.isDown(closeActor), 'Left trigger leaves arcade state unchanged');
+for (let hit = 0; hit < 3; hit++) select(rightSource);
+assert(!interactive.isDown(closeActor), 'Three hits leave the actor standing');
+select(rightSource);
+assert(interactive.isDown(closeActor), 'The fourth hit knocks down the nearest actor');
+assert(!interactive.isDown(farActor), 'The actor behind the hit stays active');
+interactive.down(closeActor, 2);
+assert.equal(closeActor.object.rotation.x, -Math.PI / 2);
+interactive.down(closeActor, 12);
+assert.equal(closeActor.object.rotation.x, -Math.PI / 2, 'The down pose persists through the scene');
+interactive.reset();
+assert(!interactive.isDown(closeActor), 'Replay resets the arcade hit count');
+console.log('Verified right-trigger selection, four-hit defeat, persistent down pose and replay reset.');
