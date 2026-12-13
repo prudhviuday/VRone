@@ -12,7 +12,13 @@ export function registerArcadeHit(state, time) {
   return true;
 }
 
-export function createViewerInteraction(world, root, actors, isPlaying) {
+export function propKick(age) {
+  if (age < 0 || age >= 0.16) return 0;
+  if (age < 0.022) return age / 0.022;
+  return (1 - (age - 0.022) / 0.138) ** 2;
+}
+
+export function createViewerInteraction(world, root, actors, isPlaying, onShot = () => {}) {
   const xr = world.renderer.xr;
   const gunAnchor = new Group();
   gunAnchor.name = 'Viewer controller prop';
@@ -43,6 +49,7 @@ export function createViewerInteraction(world, root, actors, isPlaying) {
   const hitPoint = new Vector3();
   const cursor = new Vector3();
   let lastHitTime = -Infinity;
+  let lastShotTime = -Infinity;
   let currentTime = 0;
   let currentSession;
   let model;
@@ -84,10 +91,15 @@ export function createViewerInteraction(world, root, actors, isPlaying) {
     const space = xr.getReferenceSpace();
     if (!model || !isPlaying() || !xr.isPresenting || !space || source.handedness !== 'right' ||
         !source.gamepad || !setRay(event.frame, source, space)) return;
+    lastShotTime = currentTime;
     const actor = pick();
-    if (!actor) return;
+    if (!actor) {
+      onShot(false, false);
+      return;
+    }
     const state = stateFor(actor);
     if (!registerArcadeHit(state, currentTime)) return;
+    onShot(true, state.hits === hitsToDefeat);
     state.yaw = actor.object.rotation.y;
     hitPoint.copy(actor.object.position);
     hitPoint.y += 0.93;
@@ -120,7 +132,7 @@ export function createViewerInteraction(world, root, actors, isPlaying) {
     reset() {
       states.clear();
       currentTime = 0;
-      lastHitTime = -Infinity;
+      lastHitTime = lastShotTime = -Infinity;
       targetMarker.visible = hitGroup.visible = false;
     },
     isDown(actor) { return states.get(actor)?.hits >= hitsToDefeat; },
@@ -157,6 +169,9 @@ export function createViewerInteraction(world, root, actors, isPlaying) {
           world.player.getWorldQuaternion(worldRotation);
           poseRotation.set(orientation.x, orientation.y, orientation.z, orientation.w);
           gunAnchor.quaternion.copy(worldRotation).multiply(poseRotation);
+          const kick = propKick(time - lastShotTime);
+          gunAnchor.translateZ(kick * 0.026);
+          gunAnchor.rotateX(kick * 0.081);
           gunAnchor.visible = true;
         }
         const hovered = pick();
