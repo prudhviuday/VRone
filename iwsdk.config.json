@@ -1,4 +1,18 @@
 {
   "version": "iwsdk.project.v1",
-  "dev": { "emulator": { "device": "metaQuest2" } }
+  "scene": "./public/scenes/studio.iwsdk.scene.json",
+  "world": {
+    "xr": {
+      "mode": "vr",
+      "offer": "none",
+      "features": {
+        "handTracking": true
+      }
+    }
+  },
+  "dev": {
+    "emulator": {
+      "device": "metaQuest2"
+    }
+  }
 }
