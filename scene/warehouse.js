@@ -35,13 +35,15 @@ export function loadWarehouseModel(root) {
     if (size.z > size.x) oriented.rotation.y = Math.PI / 2;
     const placement = new Group();
     const fitted = new Box3().setFromObject(oriented);
-    const scale = 36 / Math.max(size.x, size.z);
+    const fittedSize = fitted.getSize(new Vector3());
+    if (fittedSize.y < 0.001 || fittedSize.z < 0.001) throw new Error('Warehouse has no usable interior volume');
+    const scale = Math.max(64 / fittedSize.x, 34 / fittedSize.z, 7.5 / fittedSize.y);
     placement.scale.setScalar(scale);
-    placement.position.set(3, 0, -15.48 - fitted.max.z * scale);
+    placement.position.set(0, -0.11, -7.5);
     placement.add(oriented);
     root.add(placement);
     const fallback = new Set(['Warehouse', 'Roof cap', 'Steel column', 'Clerestory',
-      'Loading shutter', 'Shutter seam', 'Dock lamp']);
+      'Loading shutter', 'Shutter seam', 'Dock lamp', 'Fallback side wall', 'Fallback ceiling']);
     root.children.forEach(object => {
       if (fallback.has(object.name)) object.visible = false;
     });
@@ -50,7 +52,7 @@ export function loadWarehouseModel(root) {
 
 export function warehouseSet() {
   const root = new Group();
-  root.name = 'Warehouse exterior';
+  root.name = 'Warehouse interior';
   const asphalt = new MeshStandardMaterial({ color: 0x252932, roughness: 0.95 });
   const siding = new MeshStandardMaterial({ color: 0x424955, roughness: 0.8 });
   const steel = new MeshStandardMaterial({ color: 0x273545, roughness: 0.7, metalness: 0.25 });
@@ -70,6 +72,8 @@ export function warehouseSet() {
   box('Loading apron', concrete, [40, 0.12, 6], 4, -0.015, -12);
   box('Warehouse', siding, [36, 7.2, 7], 3, 3.6, -19);
   box('Roof cap', steel, [37, 0.32, 7.5], 3, 7.13, -19);
+  for (const x of [-32, 32]) box('Fallback side wall', siding, [0.2, 8, 34], x, 4, -7.5);
+  box('Fallback ceiling', steel, [64, 0.14, 34], 0, 7.9, -7.5);
   for (const x of [-10, -3, 4, 11, 18]) {
     box('Steel column', steel, [0.22, 7, 0.32], x, 3.5, -15.36);
     box('Clerestory', blue, [3.2, 0.55, 0.05], x + 2, 5.7, -15.43);
@@ -87,13 +91,16 @@ export function warehouseSet() {
     box('Lamp', gold, [0.49, 0.12, 0.52], x, 5.48, -9.62);
   }
 
-  const moon = new DirectionalLight(0x92b7ff, 1.3);
+  const moon = new DirectionalLight(0x92b7ff, 1.75);
   moon.position.set(-12, 17, -5);
   const practical = new PointLight(0xffbb76, 125, 25, 2);
   practical.position.set(4, 5.25, -9.62);
-  root.add(moon, practical, new HemisphereLight(0x9aadcf, 0x4b4150, 0.92));
+  const overhead = new PointLight(0xbedaff, 170, 23, 2);
+  overhead.position.set(-2, 5.2, -7.8);
+  const spill = new DirectionalLight(0xffd0a2, 0.52);
+  spill.position.set(4, 3, 8);
+  root.add(moon, practical, overhead, spill, new HemisphereLight(0x9aadcf, 0x4b4150, 1.05));
+  for (const x of [-6, 0, 6]) box('Suspended strip lamp', gold, [2.4, 0.07, 0.32], x, 5.5, -8.5);
 
-  box('Target stand', steel, [0.12, 1.5, 0.14], 2.2, 0.75, -13);
-  const target = box('Static metal target', concrete, [0.88, 0.91, 0.1], 2.2, 1.58, -12.93);
-  return { root, target, fog: new FogExp2(0x10182b, 0.035), sky: new Color(0x10182b) };
+  return { root, fog: new FogExp2(0x10182b, 0.02), sky: new Color(0x10182b) };
 }
