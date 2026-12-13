@@ -43,44 +43,63 @@ export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) 
   const fallback = fallbackClip ? {clip: fallbackClip} : null;
   const entries = [...actions, ...[fallback, borrowed].filter(Boolean)];
 
-  for (const entry of entries) {
-    entry.action = actor.mixer.clipAction(entry.clip).setLoop(LoopOnce, 1);
-    entry.action.clampWhenFinished = true;
-    entry.action.play();
-    entry.action.paused = true;
+  let playing = [];
+  let next = [];
+
+  function beginPose() {
+    next.length = 0;
   }
+
   function apply(entry, time, weight, loop) {
     if (!entry || weight <= 0) return;
-    const {action, clip} = entry;
+    const {clip} = entry;
+    if (!entry.action) {
+      entry.action = actor.mixer.clipAction(clip).setLoop(LoopOnce, 1);
+      entry.action.clampWhenFinished = true;
+    }
+    const action = entry.action;
+    if (!action.isScheduled()) action.play();
+    action.paused = true;
     action.setEffectiveWeight(weight);
     const end = Math.max(0, clip.duration - 0.0001);
     action.time = loop ? (Math.max(0, time) % clip.duration) : Math.max(0, Math.min(time, end));
+    next.push(action);
+  }
+
+  function finishPose() {
+    for (const action of playing) {
+      if (!next.includes(action)) action.stop();
+    }
+    actor.mixer.update(0);
+    const previous = playing;
+    playing = next;
+    next = previous;
   }
   return {
     count: actions.length,
     clips: actions.map(({clip}, index) => ({index, name: clip.name || 'Clip ' + (index + 1)})),
     hasWalk: Boolean(approach || borrowed),
     preview(index, time) {
-      for (const {action} of entries) action.setEffectiveWeight(0);
+      beginPose();
       apply(actions[index], time, 1, true);
-      actor.mixer.update(0);
+      finishPose();
     },
     dialogue(time, speaking) {
-      for (const {action} of entries) action.setEffectiveWeight(0);
+      beginPose();
       const pose = idle ?? fallback ?? combat;
       apply(pose, pose === fallback ? 0 : time * (speaking ? 1 : 0.65), 1, pose !== fallback && !!idle);
-      actor.mixer.update(0);
+      finishPose();
     },
     hero(time, weight, strikeIndex, progress) {
-      for (const {action} of entries) action.setEffectiveWeight(0);
+      beginPose();
       const beat = heroBeats[strikeIndex];
       const base = fallback ?? heroRest;
       if (base) apply(base, time, beat ? 1 - weight : 1, !fallback);
       if (beat) apply(beat, progress * beat.clip.duration, base ? weight : 1, false);
-      actor.mixer.update(0);
+      finishPose();
     },
     rowdy(time, hit, exit, index = 0) {
-      for (const {action} of entries) action.setEffectiveWeight(0);
+      beginPose();
       if (time >= exit) apply(retreat ?? approach ?? borrowed ?? idle ?? reaction ?? combat,
         (time - exit) * (retreat ? 1 : 1.72), 1, Boolean(retreat || approach || borrowed || idle));
       else if (time >= hit && reaction) apply(reaction, time - hit, 1, false);
@@ -90,17 +109,18 @@ export function clipPlayer(actor, gltf, fallbackClip = null, sharedWalk = null) 
       else if (time >= 3.5 + index * 0.4) apply(approach ?? borrowed ?? idle ?? combat,
         time - 3.5 - index * 0.4, 1, Boolean(approach || borrowed || idle));
       else apply(idle ?? combat, time, 1, idle !== undefined);
-      actor.mixer.update(0);
+      finishPose();
     },
     defeat(time) {
       if (!defeat) return false;
-      for (const {action} of entries) action.setEffectiveWeight(0);
+      beginPose();
       apply(defeat, time, 1, false);
-      actor.mixer.update(0);
+      finishPose();
       return true;
     },
     dispose() {
       for (const {clip, action} of entries) {
+        if (!action) continue;
         action.stop();
         actor.mixer.uncacheClip(clip);
       }
