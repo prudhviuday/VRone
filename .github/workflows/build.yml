@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - quest2-character-studio
+      - vr2
   pull_request:
     branches:
       - main
@@ -22,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Verify actor rehearsal clips
-        if: github.ref == 'refs/heads/quest2-character-studio'
+        if: github.ref == 'refs/heads/quest2-character-studio' || github.ref == 'refs/heads/vr2'
         run: node scripts/check-rehearsal.mjs
       - name: Build static WebXR app
         run: npm run build
