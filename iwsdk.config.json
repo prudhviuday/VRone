@@ -1,4 +1,4 @@
 {
-  "version": 1,
+  "version": "iwsdk.project.v1",
   "dev": { "emulator": { "device": "metaQuest2" } }
 }
